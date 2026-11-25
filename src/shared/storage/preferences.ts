@@ -1,0 +1,35 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+/** Preferencias no sensibles (última sala, avisos vistos…). */
+export const preferences = {
+  async get(key: string): Promise<string | null> {
+    try {
+      return await AsyncStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  async set(key: string, value: string): Promise<void> {
+    try {
+      await AsyncStorage.setItem(key, value);
+    } catch {
+      /* solo en memoria */
+    }
+  },
+  async remove(key: string): Promise<void> {
+    try {
+      await AsyncStorage.removeItem(key);
+    } catch {
+      /* noop */
+    }
+  },
+};
+
+export const PREF_KEYS = {
+  lastTenant: 'ludolive.last-tenant',
+  notificationsAsked: 'ludolive.notifications-asked',
+  attendanceSeen: (tenantId: string, userId: string) =>
+    `ludolive.attendance-seen.${tenantId}.${userId}`,
+  guestName: (tenant: string) => `ludolive.guest-name.${tenant}`,
+  accessWatch: (tenant: string) => `ludolive.access-watch.${tenant}`,
+} as const;
