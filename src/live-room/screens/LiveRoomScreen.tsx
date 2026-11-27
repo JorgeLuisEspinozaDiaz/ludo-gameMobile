@@ -1,8 +1,9 @@
-import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
+import type { DrawerNavigationProp } from '@react-navigation/drawer';
 import { useNavigation } from '@react-navigation/native';
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
   Backpack,
+  Clock,
+  Dices,
   Flame,
   Forward,
   Heart,
@@ -13,8 +14,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 import Animated, { FadeInRight, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { MainTabParamList } from '@/app/navigation/types';
+import type { DrawerParamList } from '@/app/navigation/types';
 import { useAccess, useSessionStore } from '@/auth';
+import { PlaySheet } from '@/auth/components/PlaySheet';
 import {
   BingoDraw,
   ColorBoard,
@@ -42,16 +44,21 @@ import { LiveStage } from '../components/LiveStage';
 import { useLiveRoomStore } from '../store/liveRoomStore';
 
 /**
- * Sala en vivo estilo TikTok (port de MobileLiveStage de la web): video a pantalla completa,
- * chat encima, opciones a la derecha, tablero de la ronda abajo y barra de comentario.
+ * Sala en vivo estilo TikTok (port de MobileLiveStage de la web), como página activa del feed:
+ * video a pantalla completa, chat encima, opciones a la derecha, tablero de la ronda abajo y
+ * barra de comentario. Sin cuenta en la sala (invitado): video, corazones y SOLO el botón Jugar.
  */
 export function LiveRoomScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const tabBarHeight = useBottomTabBarHeight();
-  const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList>>();
-  const { hasModule } = useAccess();
+  const navigation = useNavigation<DrawerNavigationProp<DrawerParamList>>();
+  const { hasModule: planHas } = useAccess();
   const me = useSessionStore(s => s.session?.userId);
+  const guest = useSessionStore(s => !s.session);
+  const pendingRequest = useSessionStore(s => !!s.pendingRequest);
+  const [playOpen, setPlayOpen] = useState(false);
+  // Invitado: sin /access/me. La sala está en el feed porque tiene en vivo; nada más se muestra.
+  const hasModule: typeof planHas = m => (guest ? m === 'live' : planHas(m));
   const tenant = useSessionStore(s => s.tenant);
   const tenantKey = useSessionStore(s => s.tenantKey);
   const round = useBoardStore(s => s.round);
@@ -116,7 +123,7 @@ export function LiveRoomScreen() {
     }).catch(() => undefined);
   };
 
-  const showBoard = hasModule('rounds');
+  const showBoard = !guest && hasModule('rounds');
   const bingoDraw = game === 'bingo' && bingoMachine && !!round?.draw;
   const latestWinner = rounds[0]?.winnerColor ?? null;
   const headerTop = insets.top + 6;
@@ -128,7 +135,7 @@ export function LiveRoomScreen() {
       <View
         style={[
           styles.layer,
-          { paddingTop: headerTop, paddingBottom: tabBarHeight + space.xs },
+          { paddingTop: headerTop, paddingBottom: insets.bottom + space.sm },
         ]}
         pointerEvents="box-none"
       >
@@ -148,7 +155,17 @@ export function LiveRoomScreen() {
         <View style={styles.middle} pointerEvents="box-none">
           <ChatOverlay />
           <View style={styles.rail} pointerEvents="box-none">
-            {challenge ? (
+            {guest ? (
+              <RailButton
+                icon={pendingRequest ? Clock : Dices}
+                label={pendingRequest ? 'Pendiente' : 'Jugar'}
+                tone={theme.goldLight}
+                onPress={() => setPlayOpen(true)}
+                delay={0}
+                big
+              />
+            ) : null}
+            {!guest && challenge ? (
               <RailButton
                 icon={Flame}
                 label="Reto"
@@ -200,6 +217,12 @@ export function LiveRoomScreen() {
           </View>
         ) : null}
 
+        {guest ? (
+          <View style={styles.guestBar}>
+            <HeartButton likes={likes} combo={combo} onPress={tapLike} />
+            <IconButton icon={Forward} label="Compartir" onPress={share} />
+          </View>
+        ) : (
         <CommentBar
           actions={
             <>
@@ -209,9 +232,7 @@ export function LiveRoomScreen() {
                   label="Abrir mochila"
                   background="rgba(255,61,110,0.3)"
                   ring="rgba(255,61,110,0.6)"
-                  onPress={() =>
-                    navigation.navigate('Backpack', { screen: 'BackpackHome' })
-                  }
+                  onPress={() => navigation.openDrawer()}
                 />
               ) : null}
               <View>
@@ -242,6 +263,7 @@ export function LiveRoomScreen() {
             </>
           }
         />
+        )}
       </View>
 
       <HeartsLayer hearts={hearts} onDone={remove} />
@@ -256,7 +278,46 @@ export function LiveRoomScreen() {
         visible={challengesOpen}
         onClose={() => setChallengesOpen(false)}
       />
+      <PlaySheet visible={playOpen} onClose={() => setPlayOpen(false)} />
       <ToastHost offsetTop={44} />
+    </View>
+  );
+}
+
+/** Corazón con racha (x3…) para el invitado, igual que el de la barra del jugador. */
+function HeartButton({
+  likes,
+  combo,
+  onPress,
+}: {
+  likes: number;
+  combo: number;
+  onPress: () => void;
+}) {
+  return (
+    <View>
+      {combo > 1 ? (
+        <Animated.View
+          key={combo}
+          entering={ZoomIn.springify()}
+          style={styles.combo}
+        >
+          <AppText
+            variant="subtitle"
+            color="#f9a8d4"
+            style={{ fontStyle: 'italic' }}
+          >
+            x{combo}
+          </AppText>
+        </Animated.View>
+      ) : null}
+      <IconButton
+        icon={Heart}
+        label={`Me gusta (${likes})`}
+        color={likes > 0 ? '#fe2c55' : '#fff'}
+        fill={likes > 0 ? '#fe2c55' : undefined}
+        onPress={onPress}
+      />
     </View>
   );
 }
@@ -269,6 +330,7 @@ function RailButton({
   dot,
   onPress,
   delay,
+  big,
 }: {
   icon: LucideIcon;
   label: string;
@@ -277,6 +339,8 @@ function RailButton({
   dot?: string;
   onPress: () => void;
   delay: number;
+  /** Botón principal (Jugar del invitado): más grande y dorado. */
+  big?: boolean;
 }) {
   return (
     <Animated.View entering={FadeInRight.delay(delay).springify()}>
@@ -286,8 +350,18 @@ function RailButton({
         accessibilityRole="button"
         accessibilityLabel={label}
       >
-        <View style={[styles.railIcon, { borderColor: tone }]}>
-          <Icon icon={icon} size={16} color="#fff" />
+        <View
+          style={[
+            styles.railIcon,
+            { borderColor: tone },
+            big && [styles.railBig, { backgroundColor: tone }],
+          ]}
+        >
+          <Icon
+            icon={icon}
+            size={big ? 24 : 16}
+            color={big ? '#1a1300' : '#fff'}
+          />
           {dot ? (
             <View style={styles.railDot}>
               <Dot color={dot} size={11} />
@@ -342,7 +416,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
+  railBig: { width: 52, height: 52, borderRadius: 26, borderColor: '#fff' },
   railDot: { position: 'absolute', top: -3, right: -3 },
+  guestBar: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingBottom: space.xs,
+  },
   shadow: { textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 3 },
   waiting: {
     marginHorizontal: space.sm + 2,

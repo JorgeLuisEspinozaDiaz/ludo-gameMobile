@@ -3,11 +3,11 @@ import {
   useDrawerProgress,
   type DrawerContentComponentProps,
 } from '@react-navigation/drawer';
-import { CommonActions } from '@react-navigation/native';
+import { CommonActions, DrawerActions } from '@react-navigation/native';
 import {
-  ArrowLeftRight,
   Backpack,
   Bell,
+  Dices,
   Gift,
   LogOut,
   Radio,
@@ -24,24 +24,27 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccess, useSessionStore } from '@/auth';
+import { PlaySheet } from '@/auth/components/PlaySheet';
 import { useBackpackStore } from '@/backpack/store/backpackStore';
 import { NotificationPermissionCard } from '@/notifications';
 import { LeagueBadge, positionOf, useRankingStore } from '@/ranking';
-import { FIXED_TENANT } from '@/shared/config/app.config';
+import { useFeedStore } from '@/rooms-feed/store/feedStore';
 import { balanceColor, radius, space, useTheme } from '@/shared/theme/theme';
 import {
   AnimatedCounter,
   AppText,
   Avatar,
   Badge,
+  Button,
   Dialog,
   Icon,
 } from '@/shared/ui';
 
 /**
- * Menú lateral con la información del jugador: identidad (la misma de la web), saldo, puntos,
- * puesto y liga, accesos rápidos, permiso de avisos y salir. La cabecera y las cifras se animan
- * con el progreso de apertura del Drawer (Reanimated en el hilo de UI).
+ * Menú lateral (ícono de usuario, a la izquierda) de la sala VISIBLE del feed: identidad, saldo,
+ * puntos, puesto y liga (cambia al deslizar a otra sala), accesos rápidos, "Mis salas", permiso
+ * de avisos y salir de la sala. Sin cuenta en esa sala: invitación a jugar (PIN o pedir acceso).
+ * La cabecera y las cifras se animan con el progreso de apertura del Drawer (Reanimated).
  */
 export function PlayerDrawerContent(props: DrawerContentComponentProps) {
   const theme = useTheme();
@@ -50,7 +53,11 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
   const session = useSessionStore(s => s.session);
   const tenant = useSessionStore(s => s.tenant);
   const logout = useSessionStore(s => s.logout);
-  const leaveTenant = useSessionStore(s => s.leaveTenant);
+  const tenantKey = useSessionStore(s => s.tenantKey);
+  const mySalas = useSessionStore(s => s.mySalas);
+  const pending = useSessionStore(s => !!s.pendingRequest);
+  const rooms = useFeedStore(s => s.rooms);
+  const [playOpen, setPlayOpen] = useState(false);
   const backpack = useBackpackStore(s => s.backpack);
   const ranking = useRankingStore(s => s.ranking);
   const { hasModule } = useAccess();
@@ -77,6 +84,14 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
 
   const go = (name: string, params?: object) =>
     props.navigation.dispatch(CommonActions.navigate({ name, params }));
+  const roomName = (key: string) =>
+    rooms.find(r => r.subdomain === key)?.name ?? key;
+  /** "Mis salas": el feed salta a esa sala y el menú se cierra. */
+  const openSala = (key: string) => {
+    useFeedStore.getState().focusRoom(key);
+    go('Feed');
+    props.navigation.dispatch(DrawerActions.closeDrawer());
+  };
   const items: {
     icon: LucideIcon;
     label: string;
@@ -85,29 +100,27 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
   }[] = [
     {
       icon: Radio,
-      label: 'Sala en vivo',
-      onPress: () => go('Home', { screen: 'Live' }),
+      label: 'Salas en vivo',
+      onPress: () => go('Feed'),
       show: true,
     },
     {
       icon: Backpack,
       label: 'Mi mochila',
-      onPress: () =>
-        go('Home', { screen: 'Backpack', params: { screen: 'BackpackHome' } }),
-      show: hasModule('wallet'),
+      onPress: () => go('Backpack', { screen: 'BackpackHome' }),
+      show: !!session && hasModule('wallet'),
     },
     {
       icon: Gift,
       label: 'Premios',
-      onPress: () => go('Home', { screen: 'Rewards' }),
-      show: hasModule('rewards') || hasModule('leagues'),
+      onPress: () => go('Rewards'),
+      show: !!session && (hasModule('rewards') || hasModule('leagues')),
     },
     {
       icon: Trophy,
       label: 'Ranking',
-      onPress: () =>
-        go('Home', { screen: 'Ranking', params: { screen: 'RankingHome' } }),
-      show: true,
+      onPress: () => go('Ranking', { screen: 'RankingHome' }),
+      show: !!session,
     },
     {
       icon: Bell,
@@ -183,6 +196,28 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
           ) : null}
         </LinearGradient>
 
+        {!session ? (
+          <View style={styles.guest}>
+            <AppText variant="bodyStrong">
+              {tenant
+                ? `Aún no juegas en ${tenant.name}`
+                : 'Elige una sala del feed'}
+            </AppText>
+            <AppText variant="caption" tone="muted">
+              {pending
+                ? 'Tu solicitud de acceso está en revisión: entrarás solo cuando la aprueben.'
+                : 'Entra con tu PIN o pide tu acceso. Tu mochila de esta sala aparecerá aquí.'}
+            </AppText>
+            {tenant ? (
+              <Button
+                title={pending ? 'Ver mi solicitud' : 'Jugar'}
+                icon={Dices}
+                onPress={() => setPlayOpen(true)}
+              />
+            ) : null}
+          </View>
+        ) : null}
+
         <Animated.View style={[styles.list, listStyle]}>
           {items
             .filter(i => i.show)
@@ -200,6 +235,37 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
                 <AppText variant="bodyStrong">{i.label}</AppText>
               </Pressable>
             ))}
+          {mySalas.length ? (
+            <View style={styles.salas}>
+              <AppText variant="label" tone="muted" style={styles.salasTitle}>
+                MIS SALAS
+              </AppText>
+              {mySalas.map(key => (
+                <Pressable
+                  key={key}
+                  onPress={() => openSala(key)}
+                  style={({ pressed }) => [
+                    styles.item,
+                    pressed && { backgroundColor: 'rgba(255,255,255,0.06)' },
+                  ]}
+                  accessibilityRole="button"
+                >
+                  <Icon
+                    icon={Dices}
+                    size={18}
+                    color={key === tenantKey ? theme.goldLight : theme.muted}
+                  />
+                  <AppText
+                    variant="bodyStrong"
+                    color={key === tenantKey ? theme.goldLight : undefined}
+                    numberOfLines={1}
+                  >
+                    {roomName(key)}
+                  </AppText>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           <View style={styles.permission}>
             <NotificationPermissionCard compact />
           </View>
@@ -212,35 +278,26 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
           { paddingBottom: insets.bottom + space.md, borderColor: theme.line },
         ]}
       >
-        {!FIXED_TENANT ? (
+        {session ? (
           <Pressable
-            onPress={() => void leaveTenant()}
+            onPress={() => setConfirmLogout(true)}
             style={styles.item}
             accessibilityRole="button"
           >
-            <Icon icon={ArrowLeftRight} size={18} color="#7dd3fc" />
-            <AppText variant="bodyStrong" color="#7dd3fc">
-              Cambiar de sala
+            <Icon icon={LogOut} size={18} color={theme.red} />
+            <AppText variant="bodyStrong" color={theme.red} numberOfLines={1}>
+              Salir de {tenant?.name ?? 'esta sala'}
             </AppText>
           </Pressable>
         ) : null}
-        <Pressable
-          onPress={() => setConfirmLogout(true)}
-          style={styles.item}
-          accessibilityRole="button"
-        >
-          <Icon icon={LogOut} size={18} color={theme.red} />
-          <AppText variant="bodyStrong" color={theme.red}>
-            Cerrar sesión
-          </AppText>
-        </Pressable>
       </View>
+      <PlaySheet visible={playOpen} onClose={() => setPlayOpen(false)} />
 
       <Dialog
         visible={confirmLogout}
         onClose={() => setConfirmLogout(false)}
-        title="Cerrar sesión"
-        message="Si sales, la próxima vez tendrás que ingresar con el PIN de 6 dígitos de tu cuenta. Así también liberas tu sesión para entrar desde la web."
+        title={`Salir de ${tenant?.name ?? 'esta sala'}`}
+        message="Si sales, la próxima vez tendrás que ingresar con el PIN de 6 dígitos de tu cuenta en esta sala. Así también liberas tu sesión para entrar desde la web. Tus otras salas siguen abiertas."
         confirmLabel="Sí, salir"
         confirmVariant="danger"
         cancelLabel="Seguir en la sala"
@@ -306,5 +363,8 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
   },
   permission: { paddingHorizontal: space.lg, paddingTop: space.sm },
+  guest: { padding: space.lg, gap: space.sm },
+  salas: { paddingTop: space.sm },
+  salasTitle: { paddingHorizontal: space.lg, paddingBottom: space.xs },
   footer: { borderTopWidth: 1, paddingTop: space.xs },
 });

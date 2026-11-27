@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "258881034646",
+    "project_id": "ludolive-f56f3",
+    "storage_bucket": "ludolive-f56f3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:258881034646:android:ed78789ca1b7f9a38fe5b7",
+        "android_client_info": {
+          "package_name": "pe.remcode.ludolive"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCTLD4qiu8GuzuyoiYsp441K4mE4MGnZdg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

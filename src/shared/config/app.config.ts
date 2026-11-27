@@ -8,8 +8,15 @@
 export const APP_CONFIG = {
   /** Dominio raíz de producción. */
   baseDomain: 'remcode.pe',
-  /** App de UNA sola sala (marca blanca): pon su subdominio para saltar "Elige tu sala". */
+  /** App de UNA sola sala (marca blanca). La app LudoLive muestra todas: null. */
   fixedTenant: null as string | null,
+  /**
+   * Host de plataforma para el directorio de salas en vivo (`/api/directory/live`, sin sala).
+   * Si no responde, la app prueba con la última sala visitada (la ruta es la misma en todas).
+   */
+  directoryOrigin: 'https://app.remcode.pe',
+  /** Último recurso si el host de plataforma no responde (salas de producción conocidas). */
+  directoryFallbackTenants: ['pequitas', 'ludo-parchis'] as readonly string[],
   /** Solo desarrollo: origen fijo (p. ej. 'http://10.0.2.2:8080' con el docker-compose local). */
   apiOriginOverride: null as string | null,
   /** Tiempo máximo de una petición REST. */
@@ -18,6 +25,8 @@ export const APP_CONFIG = {
 
 export const BASE_DOMAIN = APP_CONFIG.baseDomain;
 export const FIXED_TENANT = APP_CONFIG.fixedTenant;
+export const DIRECTORY_ORIGIN =
+  APP_CONFIG.apiOriginOverride ?? APP_CONFIG.directoryOrigin;
 
 /** Subdominio válido de una sala. */
 export const isValidTenantKey = (key: string) =>

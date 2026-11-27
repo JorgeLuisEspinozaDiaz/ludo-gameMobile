@@ -9,6 +9,7 @@
     "start": "react-native start",
     "test": "jest",
     "typecheck": "tsc --noEmit",
+    "publish:apk": "node scripts/publish-apk.mjs",
     "bundle:android": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output ../.bundle-check/index.android.bundle --assets-dest ../.bundle-check/res"
   },
   "dependencies": {

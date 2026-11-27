@@ -1,15 +1,18 @@
 import { DrawerActions, useNavigation } from '@react-navigation/native';
-import { Menu } from 'lucide-react-native';
+import { Menu, UserRound } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSessionStore } from '@/auth';
 import { useTheme } from '@/shared/theme/theme';
 import { Avatar, Icon } from '@/shared/ui';
 
-/** Botón del jugador (avatar + ☰): abre el menú lateral con su información. */
+/**
+ * Botón del jugador (avatar + ☰, arriba a la izquierda): abre el menú lateral con la mochila de la
+ * sala visible. Sin cuenta en esa sala se ve el ícono de usuario genérico.
+ */
 export function MenuButton() {
   const theme = useTheme();
   const navigation = useNavigation();
-  const name = useSessionStore(s => s.session?.displayName ?? '?');
+  const name = useSessionStore(s => s.session?.displayName ?? null);
   return (
     <Pressable
       onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
@@ -18,7 +21,13 @@ export function MenuButton() {
       style={styles.btn}
       hitSlop={6}
     >
-      <Avatar name={name} size={34} ring={theme.goldLight} />
+      {name ? (
+        <Avatar name={name} size={34} ring={theme.goldLight} />
+      ) : (
+        <View style={[styles.guest, { borderColor: theme.goldLight }]}>
+          <Icon icon={UserRound} size={18} color="#fff" />
+        </View>
+      )}
       <View style={[styles.badge, { backgroundColor: theme.gold }]}>
         <Icon icon={Menu} size={10} color={theme.onAccent} />
       </View>
@@ -32,6 +41,15 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  guest: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   badge: {
     position: 'absolute',

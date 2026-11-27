@@ -14,7 +14,8 @@ import { ApiError, errorMessage, http } from '@/shared/api/httpClient';
 import { useTheme } from '@/shared/theme/theme';
 import { AppText, toast } from '@/shared/ui';
 import type { Session } from '@/shared/types/api';
-import { useSessionStore } from '../store/sessionStore';
+import { useFeedStore } from '@/rooms-feed/store/feedStore';
+import { readStoredSession, useSessionStore } from '../store/sessionStore';
 
 export type AccessLinkParams = {
   sala?: string;
@@ -23,21 +24,18 @@ export type AccessLinkParams = {
   ref?: string;
 };
 
-const confirmSwitch = (current: string, next: string) =>
+const ask = (title: string, message: string, yes: string) =>
   new Promise<boolean>(resolve =>
-    Alert.alert(
-      'Cambiar de cuenta',
-      `En este celular está abierta la cuenta de ${current}.\n\n¿Cambiar a la cuenta «${next}»?`,
-      [
-        { text: 'No', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Sí, cambiar', onPress: () => resolve(true) },
-      ],
-    ),
+    Alert.alert(title, message, [
+      { text: 'No', style: 'cancel', onPress: () => resolve(false) },
+      { text: yes, onPress: () => resolve(true) },
+    ]),
   );
 
 /**
  * Enlace personal del jugador, igual que la web: /jugar?u=usuario&pin=123456 (WhatsApp del
  * organizador). Llega como https://<sala>.remcode.pe/jugar?… o ludolive://jugar?sala=…&u=…&pin=…
+ * Lleva el feed a esa sala y entra con esa cuenta (la sesión queda guardada en esa sala).
  */
 export function AccessLinkScreen() {
   const theme = useTheme();
@@ -59,51 +57,67 @@ export function AccessLinkScreen() {
       const fromLink = normalizeTenantInput(params.sala ?? '');
       const sala = FIXED_TENANT ?? (fromLink || store.tenantKey);
       if (FIXED_TENANT && fromLink && fromLink !== FIXED_TENANT) {
-        store.setAuthNotice(`Este enlace es de otra sala (${fromLink}).`);
+        toast.error(`Este enlace es de otra sala (${fromLink}).`);
         return done();
       }
       if (!sala || !isValidTenantKey(sala)) return done();
-      if (store.tenantKey !== sala || !store.tenant) {
-        const err = await store.selectTenant(sala);
-        if (err) {
-          useSessionStore.getState().setAuthNotice(err);
-          return done();
-        }
-      }
-      if (params.ref) useSessionStore.getState().setReferralCode(params.ref);
+      // El feed salta a esa sala (aunque no esté en el directorio).
+      useFeedStore.getState().focusRoom(sala);
+      if (params.ref) store.setReferralCode(params.ref);
 
       const username = params.u?.trim().toLowerCase();
       const pin = params.pin?.trim();
       if (!username || !pin || !/^\d{6}$/.test(pin)) return done();
 
-      const current = useSessionStore.getState().session;
-      if (current?.username === username) return done();
-      if (current) {
-        if (!(await confirmSwitch(current.displayName, username)))
-          return done();
-        await useSessionStore.getState().logout();
-      }
-      try {
-        setStatus('Validando tu enlace…');
-        const res = await http.post<{ token: string; session: Session }>(
+      const current = await readStoredSession(sala);
+      if (current?.session.username === username) return done();
+      if (
+        current &&
+        !(await ask(
+          'Cambiar de cuenta',
+          `En esta sala está abierta la cuenta de ${current.session.displayName}.\n\n¿Cambiar a la cuenta «${username}»?`,
+          'Sí, cambiar',
+        ))
+      )
+        return done();
+
+      const login = (takeover: boolean) =>
+        http.post<{ token: string; session: Session }>(
           '/auth/pin-login',
           {
             username,
             pin,
             referralCode: useSessionStore.getState().referralCode ?? undefined,
+            ...(takeover ? { takeover: true } : {}),
           },
+          { tenant: sala, token: null },
         );
-        await useSessionStore.getState().login(res.token, res.session);
+      try {
+        setStatus('Validando tu enlace…');
+        let res: { token: string; session: Session };
+        try {
+          res = await login(false);
+        } catch (err) {
+          if (!(err instanceof ApiError && err.code === 'SESSION_ACTIVE'))
+            throw err;
+          const go = await ask(
+            'Tu cuenta está abierta en otro dispositivo',
+            'Si continúas, se cerrará allá (web u otro celular) y seguirás jugando aquí.',
+            'Usarla aquí',
+          );
+          if (!go) return done();
+          res = await login(true);
+        }
+        // La cuenta anterior de esta sala libera su sesión única.
+        if (current)
+          void http
+            .post('/auth/logout', undefined, { tenant: sala, token: current.token })
+            .catch(() => undefined);
+        await useSessionStore.getState().loginFor(sala, res.token, res.session);
         useSessionStore.getState().setReferralCode(null);
         toast.success(`¡Bienvenido, ${res.session.displayName}!`);
       } catch (err) {
-        useSessionStore
-          .getState()
-          .setAuthNotice(
-            err instanceof ApiError && err.code === 'SESSION_ACTIVE'
-              ? err.message
-              : `No se pudo entrar con el enlace: ${errorMessage(err)}`,
-          );
+        toast.error(`No se pudo entrar con el enlace: ${errorMessage(err)}`, 6000);
       }
       done();
     })();

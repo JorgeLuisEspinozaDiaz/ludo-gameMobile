@@ -32,4 +32,8 @@ export const PREF_KEYS = {
     `ludolive.attendance-seen.${tenantId}.${userId}`,
   guestName: (tenant: string) => `ludolive.guest-name.${tenant}`,
   accessWatch: (tenant: string) => `ludolive.access-watch.${tenant}`,
+  /** Salas donde este celular tiene cuenta (subdominios, JSON): "Mis salas" del menú. */
+  mySalas: 'ludolive.my-salas',
+  /** Token FCM ya registrado en cada sala (para no repetir el registro). */
+  pushRegistered: (tenant: string) => `ludolive.push-registered.${tenant}`,
 } as const;

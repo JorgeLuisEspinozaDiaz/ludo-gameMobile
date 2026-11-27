@@ -42,19 +42,68 @@ npm test             # jest (lógica de dominio: sala/URLs, dinero, ligas, Bingo
 | Opción | Uso |
 |---|---|
 | `baseDomain` | `remcode.pe` → cada sala es `https://<sala>.remcode.pe` |
-| `fixedTenant` | App de una sola sala (marca blanca): salta "Elige tu sala" |
+| `directoryOrigin` | `https://app.remcode.pe`: directorio de salas del feed (`GET /api/directory/live`) |
+| `directoryFallbackTenants` | Si el host de plataforma no responde, el mismo endpoint en estas salas |
+| `fixedTenant` | `null` en LudoLive (todas las salas). Con un valor: app de una sola sala |
 | `apiOriginOverride` | Solo desarrollo: p. ej. `http://10.0.2.2:8080` (docker-compose local desde el emulador) |
 
 | Qué | Web | App |
 |---|---|---|
-| Sala | subdominio | el jugador escribe la sala una vez (o llega en el enlace) |
+| Sala | subdominio | la página visible del feed (todas las salas, deslizando) |
 | REST | `/api/...` + `x-tenant-id` + `Bearer` | `https://<sala>.remcode.pe/api/...` con los mismos headers |
 | Tiempo real | `io({ auth: { token, tenant } })` | igual (`src/shared/realtime/socketClient.ts`) |
 | Video | `POST /api/live/token` → `wss://…/livekit` | igual (`src/live-room/hooks/useLiveVideo.ts`) |
 | Sesión | `localStorage` por sala | Keychain / Keystore por sala (`react-native-keychain`) |
 
-La **sesión única** del backend se respeta: si el jugador está dentro en la web, la app muestra
-el aviso `SESSION_ACTIVE`; "Cerrar sesión" llama a `POST /auth/logout` para liberarla.
+La **sesión única** del backend se respeta por sala: si el jugador está dentro en la web y pone
+su PIN en la app, la app pregunta "¿Usarla aquí?" y reintenta con `takeover: true`; la web recibe
+`session:moved` y se cierra. "Salir de <sala>" llama a `POST /auth/logout` para liberarla.
+
+## Feed de salas (inicio)
+
+- Al abrir: splash nativo con la marca → `GET /api/directory/live` → feed vertical tipo TikTok,
+  una sala por pantalla, **la de más corazones primero** (`src/rooms-feed`).
+- Solo la página visible es la sala activa (`sessionStore.selectTenant`, 400 ms después de dejar
+  de deslizar): su sesión guardada, su socket (como jugador o como invitado) y su video. Las demás
+  muestran una vista previa liviana (imagen de espera, logo, EN VIVO / cuenta regresiva).
+- **Sin cuenta en la sala**: video, corazones y solo el botón **Jugar** → hoja con PIN o
+  "¿No tienes PIN? Solicita acceso" (nombre, celular, mensaje). El token secreto de la solicitud
+  queda en el Keychain: al aprobarse, la app entra sola (socket `access:approved` o
+  `POST /public/access-requests/:id/claim` al abrir/volver a la app) y guarda la sesión.
+- **Con cuenta**: la sala completa (tablero, chat, rondas…). El ícono de usuario (izquierda) abre
+  el menú con la **mochila de la sala visible**; al deslizar cambia sola. "Mis salas" salta a
+  cualquier sala donde tengas cuenta.
+
+## Avisos push del en vivo (FCM)
+
+El backend avisa "va a empezar" (con **cuenta regresiva** en la notificación) y "ya empezó" solo
+a los celulares con **cuenta en esa sala** (`POST /push/native/subscribe` al entrar, se borra al
+salir). La notificación la arma el código nativo (`push/LudoMessagingService.kt`), aunque la app
+esté cerrada; tocarla abre `ludolive://sala/<sala>`.
+
+Para activarlos (una vez):
+1. Crea un proyecto en Firebase y agrega una app Android con el paquete `pe.remcode.ludolive`.
+2. Descarga `google-services.json` a `android/app/`. Sin ese archivo la app compila y funciona,
+   solo sin avisos.
+3. En Firebase → Configuración → Cuentas de servicio, genera una clave privada (JSON) y ponla en
+   el servidor como `FCM_SERVICE_ACCOUNT_FILE=/ruta/clave.json` (o el JSON en base64 en
+   `FCM_SERVICE_ACCOUNT`). Es secreta: no va al repo.
+
+## Firmar y publicar el APK
+
+1. Crea la clave de firma **una sola vez** y guarda un respaldo fuera del PC (si se pierde, nadie
+   puede actualizar la app sin desinstalarla):
+   `keytool -genkeypair -v -keystore ludolive-release.keystore -alias ludolive -keyalg RSA -keysize 2048 -validity 10000`
+2. En `%USERPROFILE%\.gradle\gradle.properties` (no en el repo):
+   `LUDOLIVE_UPLOAD_STORE_FILE`, `LUDOLIVE_UPLOAD_STORE_PASSWORD`, `LUDOLIVE_UPLOAD_KEY_ALIAS`,
+   `LUDOLIVE_UPLOAD_KEY_PASSWORD`, y en cada versión nueva `LUDOLIVE_VERSION_CODE` (+1) y
+   `LUDOLIVE_VERSION_NAME`.
+3. `cd android && gradlew assembleRelease` (solo ARM: ~67 MB; sin el emulador abierto). En Windows,
+   si el proyecto está en una ruta larga, los intermedios de C++ van a `C:\.lcx\ludolive` (límite de
+   260 caracteres de ninja); se puede cambiar con `LUDOLIVE_CXX_DIR`.
+4. `npm run publish:apk` → `../descargas/LudoLive-<versión>.apk` + `ludolive.json`. Sube la
+   carpeta `descargas/` al servidor: nginx la sirve en `/descargas/` y el botón Instalar de /ver
+   (Android) la ofrece junto al acceso directo.
 
 ## Arquitectura: Screaming Architecture + Atomic Design
 
@@ -144,15 +193,14 @@ desde **Menú → Notificaciones**. Android: `POST_NOTIFICATIONS` en el manifest
 
 ```
 RootStack (Native Stack)
-├─ SelectRoom · PinLogin          sin sesión
+├─ Main → Drawer (PlayerDrawerContent: mochila de la sala visible + Mis salas)
+│         ├─ Feed           salas en vivo, una por pantalla (tipo TikTok)
+│         ├─ Mochila → Stack (Inicio · Cuenta · Bonos · Referidos)   con cuenta
+│         ├─ Premios                                                  con cuenta
+│         ├─ Ranking → Stack (Ranking · Rondas · Detalle)            con cuenta
+│         └─ Notificaciones
 ├─ AccessLink                     enlace personal (/jugar?u=&pin=)
-└─ Main → Drawer (PlayerDrawerContent: información del jugador)
-          ├─ Home → Bottom Tabs
-          │     ├─ En vivo
-          │     ├─ Mochila → Stack (Inicio · Cuenta · Bonos · Referidos)
-          │     ├─ Premios
-          │     └─ Ranking → Stack (Ranking · Rondas · Detalle)
-          └─ Notificaciones
+└─ SalaLink                       ludolive://sala/<sala> (aviso push, botón de la web)
 ```
 
 El botón del jugador (avatar + ☰, arriba a la izquierda) abre el Drawer con su nombre,
@@ -164,6 +212,7 @@ según el progreso de apertura del menú).
 - `https://<sala>.remcode.pe/jugar?u=usuario&pin=123456` (el enlace personal de la web).
   Android lo declara en el manifest (sin `assetlinks.json` pregunta con qué abrirlo).
 - `ludolive://jugar?sala=<sala>&u=usuario&pin=123456`
+- `ludolive://sala/<sala>`: el feed salta a esa sala (avisos push, "Abrir la app" de /ver).
 
 ## Animaciones (Reanimated)
 
@@ -174,6 +223,5 @@ que aparecen con zoom, ranking que se reordena con transición, contador de sald
 
 ## Pendiente
 
-- Notificaciones push: el permiso ya se pide, pero el backend solo envía Web Push (VAPID).
-  Para avisos con la app cerrada hay que registrar el token FCM/APNs en el backend.
+- Avisos push en iOS (APNs): hoy solo Android (FCM).
 - Panel de organizador y herramientas de moderación: quedan en la web.

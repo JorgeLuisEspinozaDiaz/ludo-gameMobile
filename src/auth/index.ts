@@ -1,12 +1,10 @@
-// Feature "auth": sala (tenant), ingreso con PIN, sesión única y permisos del plan.
+// Feature "auth": sesión por sala, ingreso con PIN o solicitud de acceso, sesión única y permisos.
 export { useAccess } from './hooks/useAccess';
-export { usePinLogin } from './hooks/usePinLogin';
 export { brandTitle, type TenantPublicInfo } from './lib/tenant';
 export {
   AccessLinkScreen,
   type AccessLinkParams,
 } from './screens/AccessLinkScreen';
-export { PinLoginScreen } from './screens/PinLoginScreen';
-export { SelectRoomScreen } from './screens/SelectRoomScreen';
+export { PlaySheet } from './components/PlaySheet';
 export { TenantErrorOverlay } from './components/TenantErrorOverlay';
 export { useSessionStore } from './store/sessionStore';

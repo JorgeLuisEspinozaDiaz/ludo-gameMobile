@@ -2,17 +2,16 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { AccessLinkParams } from '@/auth';
 
 /**
- * Mapa de navegación:
+ * Mapa de navegación de la app LudoLive (todas las salas):
  *   RootStack (Native Stack)
- *     ├─ SelectRoom / PinLogin          (sin sesión)
- *     ├─ AccessLink                     (enlace personal /jugar?u=&pin=)
- *     └─ Main → Drawer (menú con la información del jugador)
- *                ├─ Home → Bottom Tabs
- *                │     ├─ Live                    (sala en vivo)
- *                │     ├─ Backpack → Stack (JS)   (Mochila → Movimientos / Bonos / Referidos)
- *                │     ├─ Rewards                 (premios y liga)
- *                │     └─ Ranking  → Stack (JS)   (Ranking → Rondas → Detalle)
- *                └─ Notifications
+ *     ├─ Main → Drawer (menú lateral: mochila de la sala visible y "Mis salas")
+ *     │          ├─ Feed           (salas en vivo, una por pantalla, tipo TikTok)
+ *     │          ├─ Backpack → Stack (JS) (Mochila → Movimientos / Bonos / Referidos)
+ *     │          ├─ Rewards        (premios y liga)
+ *     │          ├─ Ranking  → Stack (JS) (Ranking → Rondas → Detalle)
+ *     │          └─ Notifications
+ *     ├─ AccessLink                (enlace personal /jugar?u=&pin=)
+ *     └─ SalaLink                  (ludolive://sala/<subdominio>: aviso push, botón de la web)
  */
 export type RankingStackParamList = {
   RankingHome: undefined;
@@ -27,23 +26,18 @@ export type BackpackStackParamList = {
   Referrals: undefined;
 };
 
-export type MainTabParamList = {
-  Live: undefined;
+export type DrawerParamList = {
+  Feed: undefined;
   Backpack: NavigatorScreenParams<BackpackStackParamList> | undefined;
   Rewards: undefined;
   Ranking: NavigatorScreenParams<RankingStackParamList> | undefined;
-};
-
-export type DrawerParamList = {
-  Home: NavigatorScreenParams<MainTabParamList> | undefined;
   Notifications: undefined;
 };
 
 export type RootStackParamList = {
-  SelectRoom: undefined;
-  PinLogin: undefined;
-  AccessLink: AccessLinkParams | undefined;
   Main: NavigatorScreenParams<DrawerParamList> | undefined;
+  AccessLink: AccessLinkParams | undefined;
+  SalaLink: { sala?: string } | undefined;
 };
 
 declare global {

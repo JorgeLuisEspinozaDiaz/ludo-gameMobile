@@ -7,6 +7,7 @@ import type { RootStackParamList } from './types';
  * Enlaces que abren la app:
  *  - https://<sala>.remcode.pe/jugar?u=…&pin=…  (el enlace personal de la web)
  *  - ludolive://jugar?sala=<sala>&u=…&pin=…
+ *  - ludolive://sala/<sala>  (aviso push del en vivo, "Abrir la app" de la web): el feed salta a esa sala
  * La sala viaja en el host del enlace web: se reescribe como parámetro `sala` antes de navegar.
  */
 export function rewriteIncomingUrl(url: string | null): string | null {
@@ -32,6 +33,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
   config: {
     screens: {
       AccessLink: 'jugar',
+      SalaLink: 'sala/:sala',
     },
   },
   async getInitialURL() {

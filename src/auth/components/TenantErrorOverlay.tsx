@@ -51,7 +51,7 @@ export function TenantErrorOverlay() {
         ) : null}
         {!FIXED_TENANT ? (
           <Button
-            title="Elegir otra sala"
+            title="Ver otras salas"
             variant="ghost"
             onPress={() => void useSessionStore.getState().leaveTenant()}
           />

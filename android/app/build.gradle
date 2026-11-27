@@ -1,6 +1,36 @@
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
+// Avisos push (FCM): solo si ya está el google-services.json de Firebase en android/app/.
+// Sin él la app compila y funciona igual, sin avisos (README → "Avisos push").
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+}
+
+/**
+ * Versión y firma de la app LudoLive. Se leen de propiedades de Gradle para no tocar este archivo:
+ *   ~/.gradle/gradle.properties (o android/gradle.properties):
+ *     LUDOLIVE_VERSION_CODE=2            (sube SIEMPRE en cada APK publicado)
+ *     LUDOLIVE_VERSION_NAME=1.1.0
+ *     LUDOLIVE_UPLOAD_STORE_FILE=C:/ruta/ludolive-release.keystore
+ *     LUDOLIVE_UPLOAD_STORE_PASSWORD=…   LUDOLIVE_UPLOAD_KEY_ALIAS=ludolive   LUDOLIVE_UPLOAD_KEY_PASSWORD=…
+ * Las contraseñas NUNCA van al repo. Sin keystore, el release se firma con la clave de depuración
+ * (solo para probar: ese APK no se debe repartir).
+ */
+def ludoliveProp = { String name, String fallback -> project.findProperty(name)?.toString() ?: fallback }
+def releaseKeystore = ludoliveProp("LUDOLIVE_UPLOAD_STORE_FILE", "")
+def hasReleaseKeystore = releaseKeystore && file(releaseKeystore).exists()
+
+/**
+ * Windows limita las rutas a 260 caracteres y ninja (CMake del SDK) no soporta rutas largas. Con
+ * el proyecto en una carpeta larga (Escritorio/ludo king/…), los intermedios de C++ de app/.cxx
+ * superan el límite. Entonces van a una carpeta corta fuera del proyecto (C:/.lcx/ludolive);
+ * se puede elegir otra con LUDOLIVE_CXX_DIR. En Linux/macOS o rutas cortas no cambia nada.
+ */
+def ludoliveCxxDir = ludoliveProp("LUDOLIVE_CXX_DIR", "")
+if (!ludoliveCxxDir && System.getProperty("os.name").toLowerCase().contains("windows") && projectDir.absolutePath.length() > 40) {
+    ludoliveCxxDir = "C:/.lcx/ludolive"
+}
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -79,13 +109,41 @@ android {
 
     namespace "com.ludoliveplayer"
     defaultConfig {
-        applicationId "com.ludoliveplayer"
+        applicationId "pe.remcode.ludolive"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode ludoliveProp("LUDOLIVE_VERSION_CODE", "1").toInteger()
+        versionName ludoliveProp("LUDOLIVE_VERSION_NAME", "1.0.0")
+        // Solo celulares ARM (x86 es de emuladores): ~66 MB en vez de 141 MB. Para el emulador:
+        //   gradlew installDebug -PreactNativeArchitectures=x86_64
+        ndk {
+            abiFilters.addAll(ludoliveProp("reactNativeArchitectures", "armeabi-v7a,arm64-v8a").split(",").collect { it.trim() })
+        }
+        // Windows: los nombres largos de los .o del codegen (gesture-handler, slider…) se reemplazan
+        // por un hash para que la ruta quede bajo el límite de ninja (ver ludoliveCxxDir arriba).
+        externalNativeBuild {
+            cmake {
+                arguments "-DCMAKE_OBJECT_PATH_MAX=240"
+            }
+        }
     }
+    if (ludoliveCxxDir) {
+        externalNativeBuild {
+            cmake {
+                buildStagingDirectory file(ludoliveCxxDir)
+            }
+        }
+    }
+
     signingConfigs {
+        if (hasReleaseKeystore) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword ludoliveProp("LUDOLIVE_UPLOAD_STORE_PASSWORD", "")
+                keyAlias ludoliveProp("LUDOLIVE_UPLOAD_KEY_ALIAS", "ludolive")
+                keyPassword ludoliveProp("LUDOLIVE_UPLOAD_KEY_PASSWORD", "")
+            }
+        }
         debug {
             storeFile file('debug.keystore')
             storePassword 'android'
@@ -98,9 +156,13 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Firma de la app publicada (misma clave siempre: si cambia, nadie puede actualizar).
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            } else {
+                logger.warn("LudoLive: sin LUDOLIVE_UPLOAD_STORE_FILE el release usa la clave de depuración. NO repartas ese APK.")
+                signingConfig signingConfigs.debug
+            }
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
@@ -110,6 +172,12 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+
+    // Splash nativo con la marca (Android 6+; en 12+ usa la API del sistema).
+    implementation("androidx.core:core-splashscreen:1.0.1")
+    // Avisos push del en vivo (FCM). Sin google-services.json no se inicializa y no falla.
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

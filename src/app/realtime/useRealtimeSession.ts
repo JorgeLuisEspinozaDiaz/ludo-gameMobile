@@ -42,8 +42,9 @@ function resetRoomState() {
 }
 
 /**
- * Conexión en tiempo real de la sesión: abre el socket con el token del jugador, y cada
- * dominio (board, backpack, ranking, rewards, live-room, challenges) registra sus eventos.
+ * Conexión en tiempo real de la sala VISIBLE del feed: con el token del jugador si tiene cuenta
+ * en ella, o como espectador (`guest`) si no. Cada dominio (board, backpack, ranking, rewards,
+ * live-room, challenges) registra sus eventos. Al deslizar a otra sala se cierra y se abre otra.
  * Mismo handshake y mismos eventos que frontend/src/store/useGameStore.ts.
  */
 export function useRealtimeSession() {
@@ -52,16 +53,38 @@ export function useRealtimeSession() {
   const tenantReady = useSessionStore(s => Boolean(s.tenant));
 
   useEffect(() => {
-    if (!tenantKey || !token || !tenantReady) return;
+    if (!tenantKey || !tenantReady) return;
     const socket = openSocket(tenantKey, token);
     const on = scopedOn(socket);
     const me = () => useSessionStore.getState().session?.userId;
 
     on('connect', () => {
+      const s = useSessionStore.getState();
       // Al reconectar pudo cambiar el plan, los roles o la marca de la sala.
-      void useSessionStore.getState().loadAccess();
-      void useSessionStore.getState().loadTenant();
+      if (token) void s.loadAccess();
+      void s.loadTenant();
+      // Espectador con una solicitud de acceso pendiente: escucha la respuesta al instante.
+      if (!token && s.pendingRequest)
+        socket.emit('access:watch', {
+          id: s.pendingRequest.id,
+          token: s.pendingRequest.token,
+        });
     });
+    // El organizador respondió la solicitud: se reclama (aprobada → entra sola, sin PIN).
+    on('access:approved', () =>
+      void useSessionStore.getState().checkAccessRequest(tenantKey),
+    );
+    on('access:rejected', () =>
+      void useSessionStore.getState().checkAccessRequest(tenantKey),
+    );
+    // La cuenta se abrió con su PIN en otro dispositivo (traspaso de la sesión única).
+    on('session:moved', () =>
+      void useSessionStore.getState().logout({
+        remote: false,
+        notice:
+          'Tu cuenta se abrió en otro dispositivo (web u otro celular). Para jugar aquí otra vez, entra con tu PIN.',
+      }),
+    );
     on('disconnect', (reason: string) => {
       if (useSessionStore.getState().tenantError?.code === 'IP_BLOCKED') return;
       // El servidor cortó (sesión cerrada por el organizador…): reintento; si el token ya no
@@ -87,7 +110,7 @@ export function useRealtimeSession() {
           },
         });
         socket.disconnect();
-      } else if (err.message === 'unauthorized') {
+      } else if (err.message === 'unauthorized' && token) {
         void session.logout({
           remote: false,
           notice:
@@ -142,6 +165,8 @@ export function useRealtimeSession() {
       const s = useSessionStore.getState();
       void s.loadTenant();
       void s.loadAccess();
+      // Solicitudes de acceso aprobadas mientras la app estaba cerrada.
+      void s.checkAllAccessRequests();
     });
     return () => sub.remove();
   }, []);

@@ -73,6 +73,11 @@ export interface RequestOptions {
   body?: unknown;
   /** Otra sala (p. ej. para validar una sala antes de elegirla). */
   tenant?: string;
+  /**
+   * Token a enviar. Por defecto, el de la sala activa; si `tenant` es OTRA sala, ninguno
+   * (un token de una sala no sirve en otra).
+   */
+  token?: string | null;
   signal?: AbortSignal;
 }
 
@@ -83,7 +88,12 @@ export async function request<T = unknown>(
   const session = apiSession.getState();
   const tenant = options.tenant ?? session.tenant;
   if (!tenant) throw new ApiError('Primero elige tu sala', 0, 'NO_TENANT');
-  const token = session.token;
+  const token =
+    options.token !== undefined
+      ? options.token
+      : tenant === session.tenant
+      ? session.token
+      : null;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'application/json',

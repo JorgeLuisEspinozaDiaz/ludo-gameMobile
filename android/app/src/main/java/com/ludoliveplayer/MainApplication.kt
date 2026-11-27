@@ -8,13 +8,15 @@ import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.livekit.reactnative.LiveKitReactNative
 import com.livekit.reactnative.audio.AudioType
+import com.ludoliveplayer.nativeapp.LudoNativePackage
 
 class MainApplication : Application(), ReactApplication {
 
   override val reactHost: ReactHost by lazy {
     getDefaultReactHost(
       context = applicationContext,
-      packageList = PackageList(this).packages,
+      // + LudoNative: splash y token de avisos push (código propio de la app).
+      packageList = PackageList(this).packages.apply { add(LudoNativePackage()) },
     )
   }
 
