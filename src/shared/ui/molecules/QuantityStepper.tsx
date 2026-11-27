@@ -1,6 +1,6 @@
 import { Minus, Plus } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
-import Animated, { ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { radius, useTheme } from '@/shared/theme/theme';
 import { AppText, IconButton } from '../atoms';
 
@@ -36,7 +36,7 @@ export function QuantityStepper({
         ]}
       >
         {/* La clave cambia con el número: cada cambio "rebota". */}
-        <Animated.View key={value} entering={ZoomIn.springify().damping(12)}>
+        <Animated.View key={value} entering={FadeIn.duration(120)}>
           <AppText variant="title" tabular style={{ fontSize: 26 }}>
             {value}
           </AppText>

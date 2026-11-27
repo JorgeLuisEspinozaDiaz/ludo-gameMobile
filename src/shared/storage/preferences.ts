@@ -28,6 +28,8 @@ export const preferences = {
 export const PREF_KEYS = {
   lastTenant: 'ludolive.last-tenant',
   notificationsAsked: 'ludolive.notifications-asked',
+  /** La bienvenida del primer arranque ya se mostró. */
+  welcomeSeen: 'ludolive.welcome-seen',
   attendanceSeen: (tenantId: string, userId: string) =>
     `ludolive.attendance-seen.${tenantId}.${userId}`,
   guestName: (tenant: string) => `ludolive.guest-name.${tenant}`,

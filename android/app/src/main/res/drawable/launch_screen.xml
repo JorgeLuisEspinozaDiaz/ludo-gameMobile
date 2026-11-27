@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fondo de la ventana mientras arranca la app: azul noche + logo centrado. Se ve si el
+     celular no muestra el splash del sistema (algunos Android 12 de Xiaomi/Redmi, o al abrir
+     desde el instalador), en lugar de una pantalla blanca con el nombre arriba. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android"
+    android:opacity="opaque">
+    <item android:drawable="@color/splash_background" />
+    <item
+        android:width="220dp"
+        android:height="220dp"
+        android:gravity="center"
+        android:drawable="@drawable/splash_brand" />
+</layer-list>

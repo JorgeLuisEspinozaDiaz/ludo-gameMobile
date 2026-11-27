@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn, Keyframe } from 'react-native-reanimated';
 import { radius, space, useTheme } from '@/shared/theme/theme';
 import { AppText, Button, type ButtonVariant } from '../atoms';
 
@@ -10,6 +10,8 @@ export interface DialogProps {
   title: string;
   message?: string;
   children?: ReactNode;
+  /** Ilustración centrada sobre el título (trofeo, ícono grande…). */
+  hero?: ReactNode;
   /** Botón principal (confirmar). */
   confirmLabel?: string;
   confirmVariant?: ButtonVariant;
@@ -19,6 +21,12 @@ export interface DialogProps {
   loading?: boolean;
 }
 
+/** Aparece con un leve fundido y escala (sin rebote). */
+const CARD_IN = new Keyframe({
+  0: { opacity: 0, transform: [{ scale: 0.96 }] },
+  100: { opacity: 1, transform: [{ scale: 1 }] },
+}).duration(180);
+
 /** Organismo: diálogo centrado (confirmaciones, avisos importantes). */
 export function Dialog({
   visible,
@@ -26,6 +34,7 @@ export function Dialog({
   title,
   message,
   children,
+  hero,
   confirmLabel,
   confirmVariant = 'gold',
   onConfirm,
@@ -53,18 +62,23 @@ export function Dialog({
       </Animated.View>
       <View style={styles.center} pointerEvents="box-none">
         <Animated.View
-          entering={ZoomIn.springify().damping(15)}
+          entering={CARD_IN}
           style={[
             styles.card,
             { backgroundColor: theme.surface, borderColor: theme.line },
           ]}
           accessibilityViewIsModal
         >
-          <AppText variant="title" style={{ fontSize: 20 }}>
+          {hero}
+          <AppText
+            variant="title"
+            align={hero ? 'center' : undefined}
+            style={{ fontSize: 20 }}
+          >
             {title}
           </AppText>
           {message ? (
-            <AppText variant="body" tone="muted">
+            <AppText variant="body" tone="muted" align={hero ? 'center' : undefined}>
               {message}
             </AppText>
           ) : null}

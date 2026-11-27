@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 13+: el jugador concede los avisos desde la app (react-native-permissions). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Vibración corta al comprar casillas y al ganar una ronda (sin este permiso Android cierra la app). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Solo se reproduce el en vivo: WebRTC no necesita cámara ni micrófono. -->
     <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />

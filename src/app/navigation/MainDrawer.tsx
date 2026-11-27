@@ -38,8 +38,9 @@ export function MainDrawer() {
   const logout = useSessionStore(s => s.logout);
   const player = loggedIn && !!access && !staff;
   useNotificationOnboarding(player);
-  // Con permiso de avisos, este celular se registra en cada sala donde tiene cuenta.
-  useNativePushRegistration(player);
+  // Con permiso de avisos, este celular queda registrado en TODAS las salas donde tiene
+  // cuenta (no solo la visible): así avisan cuando programan o empiezan su en vivo.
+  useNativePushRegistration();
 
   return (
     <>

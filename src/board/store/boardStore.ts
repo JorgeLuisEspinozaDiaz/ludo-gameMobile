@@ -1,7 +1,7 @@
-import { Vibration } from 'react-native';
 import { create } from 'zustand';
 import { invalidateApi } from '@/shared/api/queryClient';
 import { emitAck, type ScopedOn } from '@/shared/realtime/socketClient';
+import { haptic } from '@/shared/lib/haptics';
 import { formatSoles } from '@/shared/lib/money';
 import { colorPhrase } from '@/shared/lib/ludo';
 import type {
@@ -49,7 +49,7 @@ export const useBoardStore = create<BoardState>((set, get) => ({
       toast.error(res.error);
       return { ok: false };
     }
-    Vibration.vibrate(15);
+    haptic(15);
     if (res.data.welcomeBonusCents) {
       toast.info(
         `¡Ya puedes cobrar tu bono de bienvenida: ${formatSoles(
@@ -99,7 +99,7 @@ export function bindBoardRealtime(on: ScopedOn, me: () => string | undefined) {
     void invalidateApi(['rounds']);
     setTimeout(() => void invalidateApi(['challenges']), 400);
     if (event.winners.some(w => w.userId === me() && w.prizeCents > 0))
-      Vibration.vibrate([0, 60, 80, 60]);
+      haptic([0, 60, 80, 60]);
   });
   on('round:reverted', ({ number }: { number: number }) => {
     useBoardStore.setState({ lastFinished: null });

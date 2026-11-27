@@ -10,9 +10,14 @@ import { mix, radius, space, useTheme } from '@/shared/theme/theme';
 import { AppText, Icon } from '../atoms';
 import { useToastStore } from './toastStore';
 
-/** Organismo: pila de avisos que caen desde arriba (entrada/salida con Reanimated). */
-export function ToastHost({ offsetTop = 0 }: { offsetTop?: number }) {
+/**
+ * Organismo: pila de avisos que caen desde arriba (entrada/salida con Reanimated).
+ * Va UNA sola vez, en la raíz de la app: si se pone otro en una pantalla, cada aviso se ve
+ * doble. Para bajar los avisos (p. ej. bajo la cabecera del en vivo) usa `useToastOffset`.
+ */
+export function ToastHost() {
   const toasts = useToastStore(s => s.toasts);
+  const offsetTop = useToastStore(s => s.offsetTop);
   const dismiss = useToastStore(s => s.dismiss);
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -35,7 +40,7 @@ export function ToastHost({ offsetTop = 0 }: { offsetTop?: number }) {
         return (
           <Animated.View
             key={t.id}
-            entering={FadeInUp.springify().damping(16)}
+            entering={FadeInUp.duration(220)}
             exiting={FadeOutUp.duration(200)}
             layout={LinearTransition}
           >

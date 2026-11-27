@@ -77,8 +77,11 @@ su PIN en la app, la app pregunta "¿Usarla aquí?" y reintenta con `takeover: t
 ## Avisos push del en vivo (FCM)
 
 El backend avisa "va a empezar" (con **cuenta regresiva** en la notificación) y "ya empezó" solo
-a los celulares con **cuenta en esa sala** (`POST /push/native/subscribe` al entrar, se borra al
-salir). La notificación la arma el código nativo (`push/LudoMessagingService.kt`), aunque la app
+a los celulares con **cuenta en esa sala**. La app registra el celular en **todas** las salas de
+"Mis salas" (`POST /push/native/subscribe` con la sesión guardada de cada sala) al abrirse, al
+conceder el permiso, al entrar a una sala nueva y al volver a primer plano; lo renueva cada 12 h
+o si cambió el token FCM, y lo borra al salir de la sala
+(`src/notifications/hooks/useNativePushRegistration.ts`). La notificación la arma el código nativo (`push/LudoMessagingService.kt`), aunque la app
 esté cerrada; tocarla abre `ludolive://sala/<sala>`.
 
 Para activarlos (una vez):
@@ -185,8 +188,9 @@ const camera = usePermission(PERMISSIONS.ANDROID.CAMERA); // cualquier permiso d
 if (!notifications.granted) await notifications.request(); // si está bloqueado abre Ajustes
 ```
 
-El permiso de notificaciones se pide una sola vez al entrar a la sala y luego se gestiona
-desde **Menú → Notificaciones**. Android: `POST_NOTIFICATIONS` en el manifest. iOS:
+El permiso de notificaciones se pide en la última pantalla de la **bienvenida** (primer arranque,
+`src/onboarding`) o, si se saltó, una sola vez al entrar a la sala; luego se gestiona desde
+**Menú → Notificaciones**. Android: `POST_NOTIFICATIONS` en el manifest. iOS:
 `setup_permissions(['Notifications'])` en el Podfile.
 
 ## Navegación

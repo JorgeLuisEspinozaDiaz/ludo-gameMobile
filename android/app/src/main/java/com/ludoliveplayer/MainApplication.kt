@@ -9,6 +9,7 @@ import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.livekit.reactnative.LiveKitReactNative
 import com.livekit.reactnative.audio.AudioType
 import com.ludoliveplayer.nativeapp.LudoNativePackage
+import com.ludoliveplayer.push.LiveNotifications
 
 class MainApplication : Application(), ReactApplication {
 
@@ -25,6 +26,9 @@ class MainApplication : Application(), ReactApplication {
     // LiveKit (video del en vivo) antes de iniciar React Native. El jugador solo recibe la
     // transmisión: audio de reproducción multimedia (volumen de medios, sin cancelación de eco).
     LiveKitReactNative.setup(this, AudioType.MediaAudioType())
+    // Canal "En vivo" listo desde el arranque: los avisos que arma el sistema (app cerrada)
+    // usan este canal de prioridad alta y no el genérico de Firebase.
+    LiveNotifications.ensureChannel(this)
     loadReactNative(this)
   }
 }

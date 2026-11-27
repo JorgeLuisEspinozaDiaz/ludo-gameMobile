@@ -34,7 +34,7 @@ import { RankingAlertBanner, useLiveRounds } from '@/ranking';
 import { watchUrlFor } from '@/shared/config/app.config';
 import { metaOf } from '@/shared/lib/ludo';
 import { radius, space, useTheme } from '@/shared/theme/theme';
-import { AppText, Dot, Icon, IconButton, ToastHost } from '@/shared/ui';
+import { AppText, Dot, Icon, IconButton, useToastOffset } from '@/shared/ui';
 import { AudienceSheet } from '../components/AudienceSheet';
 import { ChatOverlay } from '../components/ChatOverlay';
 import { CommentBar } from '../components/CommentBar';
@@ -127,6 +127,8 @@ export function LiveRoomScreen() {
   const bingoDraw = game === 'bingo' && bingoMachine && !!round?.draw;
   const latestWinner = rounds[0]?.winnerColor ?? null;
   const headerTop = insets.top + 6;
+  // Avisos bajo la cabecera del en vivo (el ToastHost es uno solo, en la raíz de la app).
+  useToastOffset(44);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.night }]}>
@@ -279,7 +281,6 @@ export function LiveRoomScreen() {
         onClose={() => setChallengesOpen(false)}
       />
       <PlaySheet visible={playOpen} onClose={() => setPlayOpen(false)} />
-      <ToastHost offsetTop={44} />
     </View>
   );
 }

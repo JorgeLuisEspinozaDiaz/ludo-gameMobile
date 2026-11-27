@@ -166,7 +166,8 @@ export function PlaySheet({
           {step === 'pin' ? (
             <>
               <AppText variant="caption" tone="muted">
-                El PIN de 6 dígitos que te dio el organizador de {roomName}.
+                Escribe el PIN de 6 dígitos que te dio el organizador de{' '}
+                {roomName}. Toca las casillas si no ves el teclado.
               </AppText>
               <PinCodeInput
                 value={pin}

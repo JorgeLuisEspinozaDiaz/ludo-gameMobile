@@ -9,12 +9,13 @@ import { ActivityIndicator, StatusBar, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { TenantErrorOverlay, useSessionStore } from '@/auth';
+import { WelcomeScreen, useWelcomeStore } from '@/onboarding';
 import {
   bindQueryFocusToAppState,
   queryClient,
 } from '@/shared/api/queryClient';
 import { useTheme } from '@/shared/theme/theme';
-import { AppText, ToastHost } from '@/shared/ui';
+import { AppText, PortalHost, ToastHost } from '@/shared/ui';
 import { linking } from './navigation/linking';
 import { RootNavigator } from './navigation/RootNavigator';
 import { useRealtimeSession } from './realtime/useRealtimeSession';
@@ -28,8 +29,10 @@ function RealtimeBridge() {
 function AppContent() {
   const theme = useTheme();
   const booting = useSessionStore(s => s.booting);
+  const welcome = useWelcomeStore(s => s.status);
 
   useEffect(() => {
+    void useWelcomeStore.getState().load();
     void useSessionStore.getState().boot();
     return bindQueryFocusToAppState();
   }, []);
@@ -66,7 +69,11 @@ function AppContent() {
         <RootNavigator />
       </NavigationContainer>
       <RealtimeBridge />
+      {/* Hojas (BottomSheet) encima de todo, en la ventana principal (ver Portal). */}
+      <PortalHost />
       <TenantErrorOverlay />
+      {/* Primer arranque: bienvenida encima del feed (el feed espera a que termine). */}
+      {welcome === 'show' ? <WelcomeScreen /> : null}
       <ToastHost />
     </>
   );

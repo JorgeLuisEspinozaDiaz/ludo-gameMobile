@@ -14,7 +14,6 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.ludoliveplayer.R
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
@@ -41,7 +40,10 @@ class LudoMessagingService : FirebaseMessagingService() {
     )
   }
 
-  /** El token nuevo se registra la próxima vez que la app abre cada sala (useNativePushRegistration). */
+  /**
+   * Token FCM nuevo: la app lo detecta al abrirse o al volver a primer plano y lo registra en
+   * todas las salas donde el jugador tiene cuenta (useNativePushRegistration).
+   */
   override fun onNewToken(token: String) = Unit
 }
 
@@ -53,8 +55,12 @@ object LiveNotifications {
     if (!manager.areNotificationsEnabled()) return
     ensureChannel(context)
 
-    val open = Intent(Intent.ACTION_VIEW, Uri.parse("ludolive://sala/${Uri.encode(tenant)}"))
-      .setPackage(context.packageName)
+    // Con sala: el feed salta a ella. Sin sala (aviso general): solo abre la app.
+    val open = (if (tenant.isNotBlank())
+      Intent(Intent.ACTION_VIEW, Uri.parse("ludolive://sala/${Uri.encode(tenant)}"))
+        .setPackage(context.packageName)
+    else
+      context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     val pending = PendingIntent.getActivity(
       context,
@@ -94,7 +100,8 @@ object LiveNotifications {
     }
   }
 
-  private fun ensureChannel(context: Context) {
+  /** Se llama también al iniciar la app (MainApplication): el canal existe antes del primer aviso. */
+  fun ensureChannel(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val system = context.getSystemService(NotificationManager::class.java) ?: return
     if (system.getNotificationChannel(CHANNEL_ID) != null) return
@@ -105,15 +112,30 @@ object LiveNotifications {
     )
   }
 
-  /** "2026-11-26T20:15:00.000Z" (Date.toISOString del backend) → milisegundos. */
+  /**
+   * Hora de inicio → milisegundos. Acepta milisegundos epoch y fechas ISO con o sin
+   * milisegundos, en UTC ("…Z") o con zona ("…-05:00"). Antes solo aceptaba "…ss.SSSZ" y,
+   * con cualquier otro formato, el aviso salía sin cuenta regresiva.
+   */
   private fun parseIso(value: String?): Long? {
     if (value.isNullOrBlank()) return null
-    return try {
-      val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-      format.timeZone = TimeZone.getTimeZone("UTC")
-      format.parse(value)?.let(Date::getTime)
-    } catch (e: Exception) {
-      null
+    value.trim().toLongOrNull()?.let { return if (it < 100_000_000_000L) it * 1000 else it }
+    val patterns = listOf(
+      "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+      "yyyy-MM-dd'T'HH:mm:ssXXX",
+      "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+      "yyyy-MM-dd'T'HH:mm:ss'Z'",
+    )
+    for (pattern in patterns) {
+      try {
+        val format = SimpleDateFormat(pattern, Locale.US)
+        format.timeZone = TimeZone.getTimeZone("UTC")
+        format.isLenient = false
+        format.parse(value.trim())?.let { return it.time }
+      } catch (e: Exception) {
+        // siguiente formato
+      }
     }
+    return null
   }
 }

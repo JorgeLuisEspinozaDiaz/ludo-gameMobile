@@ -1,0 +1,18 @@
+<resources>
+
+    <!-- Android 12+: splash del sistema. Algunos celulares (p. ej. Xiaomi/Redmi con Android 12,
+         o al abrir la app desde el instalador) no lo muestran y pintaban la ventana inicial con el
+         tema por defecto: pantalla BLANCA con "LudoLive" arriba a la izquierda. Aquí la ventana
+         inicial es siempre la marca (azul noche + logo), sin barra de título. -->
+    <style name="Theme.App.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_brand</item>
+        <item name="postSplashScreenTheme">@style/AppTheme</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_brand</item>
+        <item name="android:windowBackground">@drawable/launch_screen</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
+
+</resources>

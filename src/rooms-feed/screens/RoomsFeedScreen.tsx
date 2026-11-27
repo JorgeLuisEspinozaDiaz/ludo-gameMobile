@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSessionStore } from '@/auth';
 import { LiveRoomScreen } from '@/live-room';
+import { useWelcomeStore } from '@/onboarding/store/welcomeStore';
 import { nativeApp } from '@/shared/native/nativeApp';
 import { space, useTheme } from '@/shared/theme/theme';
 import { AppText, Button, Icon } from '@/shared/ui';
@@ -48,6 +49,8 @@ export function RoomsFeedScreen() {
   const [enterError, setEnterError] = useState<string | null>(null);
   const [entering, setEntering] = useState(false);
   const [retry, setRetry] = useState(0);
+  // Mientras se ve la bienvenida no se entra a ninguna sala (sin video ni audio detrás).
+  const welcomeOpen = useWelcomeStore(s => s.status !== 'done');
   const list = useRef<FlatList<DirectoryRoom>>(null);
 
   useEffect(() => {
@@ -68,6 +71,7 @@ export function RoomsFeedScreen() {
   const visibleKey = rooms[visible]?.subdomain ?? null;
   useEffect(() => {
     setEnterError(null);
+    if (welcomeOpen) return;
     if (!visibleKey || visibleKey === useSessionStore.getState().tenantKey) {
       setEntering(false);
       return;
@@ -88,7 +92,7 @@ export function RoomsFeedScreen() {
       alive = false;
       clearTimeout(t);
     };
-  }, [visibleKey, retry]);
+  }, [visibleKey, retry, welcomeOpen]);
 
   // Enlace ludolive://sala/x o "Mis salas": salta a esa página (una vez, apenas hay lista).
   useEffect(() => {

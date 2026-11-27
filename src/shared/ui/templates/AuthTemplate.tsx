@@ -10,7 +10,6 @@ import LinearGradient from 'react-native-linear-gradient';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { radius, space, useTheme } from '@/shared/theme/theme';
-import { ToastHost } from '../organisms/ToastHost';
 
 /** Plantilla de ingreso: marca arriba y tarjeta del formulario (entra con animación). */
 export function AuthTemplate({
@@ -54,7 +53,6 @@ export function AuthTemplate({
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
-      <ToastHost />
     </LinearGradient>
   );
 }

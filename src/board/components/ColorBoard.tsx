@@ -8,7 +8,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
-import Animated, { ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useBackpackStore } from '@/backpack/store/backpackStore';
 import { metaOf, tint } from '@/shared/lib/ludo';
 import { formatSoles } from '@/shared/lib/money';
@@ -218,7 +218,7 @@ export function ColorBoard({
                 return (
                   <Animated.View
                     key={`${c.color}-${slot.userId}`}
-                    entering={ZoomIn.springify().damping(14)}
+                    entering={FadeIn.duration(180)}
                     style={[
                       styles.slot,
                       {
