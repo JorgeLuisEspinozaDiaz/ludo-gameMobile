@@ -135,6 +135,13 @@ export function useRealtimeSession() {
       });
     });
     on('tenant:branding', () => void useSessionStore.getState().loadTenant());
+    // La consola activó o quitó un módulo (p. ej. Regalos) o cambió el plan: el ícono de regalos,
+    // la recarga y las animaciones aparecen o se van al instante (también para espectadores).
+    on('access:changed', () => {
+      const s = useSessionStore.getState();
+      void s.loadTenant();
+      if (token) void s.loadAccess();
+    });
     on('game:changed', async () => {
       const before = useSessionStore.getState().tenant?.game;
       await useSessionStore.getState().loadTenant();

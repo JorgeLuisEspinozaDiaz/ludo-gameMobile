@@ -2,14 +2,14 @@ import { KeyRound, LogIn, ShieldCheck } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { space, useTheme } from '@/shared/theme/theme';
-import { AppText, BottomSheet, Button, Icon, NoticeBanner, TextField } from '@/shared/ui';
+import { AppText, BottomSheet, Button, Icon, NoticeBanner, TextField, toast } from '@/shared/ui';
 import { OwnerApiError } from '../lib/ownerApi';
 import { useOwnerStore } from '../store/ownerStore';
 
 type Step = 'code' | 'login';
 
 /**
- * Acceso privado (ícono de corona del menú), en 2 pasos:
+ * Acceso de cuenta global (ícono de corona del menú), en 2 pasos:
  *  1. Código de acceso que da la consola al crear la cuenta (registra este celular una vez).
  *  2. Usuario y contraseña. En un celular ya registrado se salta el paso 1.
  * Los textos no mencionan para qué es: a un jugador curioso no le dice nada.
@@ -62,12 +62,10 @@ export function OwnerAccessSheet({
     setError(null);
     try {
       const account = await useOwnerStore.getState().login({ ticket: ticket ?? undefined, username, password });
-      if (!account.isOwner) {
-        setError('Esta cuenta no tiene acceso a este panel.');
-        return;
-      }
       onClose();
-      onSignedIn();
+      toast.success(`Hola, ${account.displayName}. Ya puedes jugar y regalar en cualquier sala.`, 5000);
+      // Con corona se abre el panel; sin corona, solo queda la sesión para jugar.
+      if (account.isOwner) onSignedIn();
     } catch (err) {
       if (err instanceof OwnerApiError && err.code === 'TICKET_EXPIRED') {
         setStep('code');

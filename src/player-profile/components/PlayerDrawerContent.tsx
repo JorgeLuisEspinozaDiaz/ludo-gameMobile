@@ -45,7 +45,7 @@ import {
   Icon,
 } from '@/shared/ui';
 import { useProfilePhoto } from '../hooks/useProfilePhoto';
-import { OwnerAccessSheet, useOwnerStore } from '@/owner';
+import { GlobalAccountSheet, OwnerAccessSheet, useOwnerStore } from '@/owner';
 import { GiftSheet } from '@/gifts';
 import { useLiveRoomStore } from '@/live-room/store/liveRoomStore';
 import { ChangePinSheet } from './ChangePinSheet';
@@ -76,6 +76,9 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
   const [pinOpen, setPinOpen] = useState(false);
   const [coinsOpen, setCoinsOpen] = useState(false);
   const [ownerOpen, setOwnerOpen] = useState(false);
+  const [globalOpen, setGlobalOpen] = useState(false);
+  /** Cuenta global abierta (juega en todas las salas); con corona además ve el panel. */
+  const globalIn = useOwnerStore(s => !!s.token);
   const ownerIn = useOwnerStore(s => !!s.token && !!s.account?.isOwner);
   const ownerPending = useOwnerStore(s => s.pending.recharges + s.pending.payouts);
   const isLive = useLiveRoomStore(s => s.live.isLive);
@@ -108,12 +111,16 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
     props.navigation.dispatch(CommonActions.navigate({ name, params }));
   const roomName = (key: string) =>
     rooms.find(r => r.subdomain === key)?.name ?? key;
-  /** Corona: con sesión abre el panel; sin sesión, el acceso privado (código → usuario). */
+  /**
+   * Corona: con cuenta de corona abre el panel; con cuenta global sin corona, su cuenta (cerrar
+   * sesión); sin sesión, el acceso (código → usuario).
+   */
   const openOwnerPanel = () => {
     props.navigation.dispatch(DrawerActions.closeDrawer());
     go('Owner');
   };
-  const onCrown = () => (ownerIn ? openOwnerPanel() : setOwnerOpen(true));
+  const onCrown = () =>
+    ownerIn ? openOwnerPanel() : globalIn ? setGlobalOpen(true) : setOwnerOpen(true);
   /** "Mis salas": el feed salta a esa sala y el menú se cierra. */
   const openSala = (key: string) => {
     useFeedStore.getState().focusRoom(key);
@@ -193,7 +200,7 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
             <Icon
               icon={Crown}
               size={18}
-              color={ownerIn ? theme.goldLight : 'rgba(255,255,255,0.45)'}
+              color={globalIn ? theme.goldLight : 'rgba(255,255,255,0.45)'}
             />
             {ownerIn && ownerPending > 0 ? (
               <View style={[styles.crownDot, { backgroundColor: theme.red }]} />
@@ -387,6 +394,7 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
         onClose={() => setOwnerOpen(false)}
         onSignedIn={openOwnerPanel}
       />
+      <GlobalAccountSheet visible={globalOpen} onClose={() => setGlobalOpen(false)} />
       {session ? (
         <GiftSheet
           visible={coinsOpen}

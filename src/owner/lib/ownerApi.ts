@@ -127,6 +127,7 @@ export interface OwnerRecharge {
   coins: number;
   amountCents: number;
   operationCode: string | null;
+  securityCode?: string | null;
   status: Status;
   note: string | null;
   resolvedBy?: string | null;
@@ -155,24 +156,18 @@ export interface OwnerPayout {
 
 export interface OwnerGrant {
   id: string;
-  username: string;
-  displayName: string;
   coins: number;
   reason: string;
   grantedBy: string;
   createdAt: string;
-  tenant: RoomRef;
+  account: { displayName: string; username: string };
 }
 
-export interface OwnerRoom {
+/** Cuenta global a la que se le pueden cargar monedas. */
+export interface OwnerTarget {
   id: string;
-  name: string;
-  subdomain: string;
-}
-
-export interface OwnerPlayer {
-  id: string;
-  username: string;
   displayName: string;
+  username: string;
   coins: number;
+  isOwner: boolean;
 }

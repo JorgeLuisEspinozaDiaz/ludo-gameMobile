@@ -42,7 +42,7 @@ export function RechargePanel({
   const theme = useTheme();
   const [step, setStep] = useState<Step>('packs');
   const [pack, setPack] = useState<CoinPack | null>(null);
-  const [operation, setOperation] = useState('');
+  const [securityCode, setSecurityCode] = useState('');
   const [sending, setSending] = useState(false);
   const [mine, setMine] = useState<CoinRecharge[]>([]);
 
@@ -62,15 +62,15 @@ export function RechargePanel({
   };
 
   const submit = async () => {
-    if (!pack) return;
+    if (!pack || !/^\d{3}$/.test(securityCode)) return;
     setSending(true);
     try {
       await http.post('/gifts/recharges', {
         coins: pack.coins,
-        operationCode: operation.trim() || undefined,
+        securityCode,
       });
       setStep('sent');
-      setOperation('');
+      setSecurityCode('');
       void loadMine();
     } catch (err) {
       toast.error(errorMessage(err));
@@ -78,6 +78,21 @@ export function RechargePanel({
       setSending(false);
     }
   };
+
+  // Cuenta global: sus monedas las carga un administrador (no recarga por Yape).
+  if (catalog.global) {
+    return (
+      <View style={styles.body}>
+        <NoticeBanner
+          tone="gold"
+          text="Tus monedas son globales: te las carga un administrador y sirven en cualquier en vivo. No necesitas recargar por Yape."
+        />
+        {onBack ? (
+          <Button title="Volver" variant="ghost" onPress={onBack} />
+        ) : null}
+      </View>
+    );
+  }
 
   if (!yape) {
     return (
@@ -192,21 +207,25 @@ export function RechargePanel({
             </View>
           </View>
           <AppText variant="label" tone="muted">
-            2. AVÍSANOS QUE YA PAGASTE
+            2. ESCRIBE EL CÓDIGO DE SEGURIDAD DE YAPE
           </AppText>
           <TextField
-            label="N.º de operación de Yape (opcional, ayuda a confirmar más rápido)"
-            value={operation}
-            onChangeText={t =>
-              setOperation(t.replace(/[^0-9A-Za-z-]/g, '').slice(0, 24))
-            }
+            label="Código de seguridad (3 dígitos que te muestra Yape al pagar)"
+            value={securityCode}
+            onChangeText={t => setSecurityCode(t.replace(/\D/g, '').slice(0, 3))}
             keyboardType="number-pad"
-            placeholder="Ej. 12345678"
+            maxLength={3}
+            placeholder="000"
+            style={styles.securityCode}
           />
+          <AppText variant="caption" tone="faint">
+            Aparece en la pantalla «¡Yapeaste!» como “Código de seguridad”.
+          </AppText>
           <Button
             title={`Ya pagué ${formatSoles(pack.priceCents)}`}
             icon={Send}
             loading={sending}
+            disabled={securityCode.length !== 3}
             onPress={() => void submit()}
           />
         </Animated.View>
@@ -253,6 +272,12 @@ export function RechargePanel({
 }
 
 const styles = StyleSheet.create({
+  securityCode: {
+    fontSize: 24,
+    letterSpacing: 12,
+    textAlign: 'center',
+    fontWeight: '900',
+  },
   body: { gap: space.md },
   packs: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   pack: {

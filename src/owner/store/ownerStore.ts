@@ -1,9 +1,26 @@
 import { create } from 'zustand';
+import { useSessionStore } from '@/auth/store/sessionStore';
+import { PREF_KEYS, preferences } from '@/shared/storage/preferences';
 import { secureStorage } from '@/shared/storage/secureStorage';
 import { onOwnerUnauthorized, ownerRequest, type OwnerAccount } from '../lib/ownerApi';
 
+/** Al cerrar la cuenta global se cierran también las salas donde entró con ella. */
+async function closeGlobalSalas() {
+  try {
+    const raw = await preferences.get(PREF_KEYS.globalSalas);
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    if (Array.isArray(list)) {
+      for (const key of list) if (typeof key === 'string') await useSessionStore.getState().forgetSala(key);
+    }
+  } catch {
+    /* nada que cerrar */
+  }
+  await preferences.remove(PREF_KEYS.globalSalas);
+}
+
 /**
- * Sesión de cuenta global (dueño con corona) en este celular, aparte de las sesiones de sala:
+ * Sesión de cuenta global en este celular, aparte de las sesiones de sala. Cualquier cuenta
+ * global juega en todas las salas con sus monedas globales; las de corona además ven el panel:
  *  - `deviceKey`: el celular ya quedó registrado con un código (para volver a entrar basta
  *    usuario + contraseña).
  *  - `token`: sesión abierta; se guarda cifrada (Keychain/Keystore).
@@ -72,15 +89,19 @@ export const useOwnerStore = create<OwnerState>((set, get) => ({
   },
 
   dropSession() {
+    const had = !!get().token;
     const next: Stored = { deviceKey: get().deviceKey, token: null, account: null };
     void save(next);
     set({ ...next, pending: { recharges: 0, payouts: 0 } });
+    if (had) void closeGlobalSalas();
   },
 
   forgetDevice() {
+    const had = !!get().token;
     const next: Stored = { deviceKey: null, token: null, account: null };
     void save(next);
     set({ ...next, pending: { recharges: 0, payouts: 0 } });
+    if (had) void closeGlobalSalas();
   },
 
   async refreshSummary() {

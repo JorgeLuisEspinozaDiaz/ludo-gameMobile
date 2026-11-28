@@ -30,6 +30,8 @@ export const PREF_KEYS = {
   notificationsAsked: 'ludolive.notifications-asked',
   /** La bienvenida del primer arranque ya se mostró. */
   welcomeSeen: 'ludolive.welcome-seen',
+  /** Salas donde se entró con la cuenta global (se cierran al salir de la cuenta global). */
+  globalSalas: 'ludolive.global-salas',
   attendanceSeen: (tenantId: string, userId: string) =>
     `ludolive.attendance-seen.${tenantId}.${userId}`,
   guestName: (tenant: string) => `ludolive.guest-name.${tenant}`,

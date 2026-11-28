@@ -20,6 +20,8 @@ export interface GiftCatalog {
   coins: number;
   /** Yape de la empresa para recargar; null = recargas aún no disponibles. */
   yape: { number: string; name: string } | null;
+  /** Cuenta global: monedas globales que cargan los administradores (no recarga por Yape). */
+  global?: boolean;
 }
 
 /** Evento `gift:sent` que recibe toda la mesa. */
@@ -42,6 +44,7 @@ export interface CoinRecharge {
   coins: number;
   amountCents: number;
   operationCode: string | null;
+  securityCode?: string | null;
   status: RechargeStatus;
   note: string | null;
   createdAt: string;

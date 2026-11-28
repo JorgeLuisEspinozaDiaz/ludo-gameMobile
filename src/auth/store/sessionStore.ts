@@ -62,6 +62,8 @@ interface SessionState {
   loginFor(tenant: string, token: string, session: Session): Promise<void>;
   logout(options?: { notice?: string; remote?: boolean }): Promise<void>;
   setPendingRequest(tenant: string, request: StoredAccessRequest | null): void;
+  /** Borra la sesión guardada de una sala (p. ej. la que abrió la cuenta global al cerrar su sesión). */
+  forgetSala(tenant: string): Promise<void>;
   /** Reclama la solicitud guardada de una sala: aprobada → entra sola. */
   checkAccessRequest(tenant: string): Promise<ClaimResult | null>;
   /** Al abrir o volver a la app: revisa las solicitudes pendientes de todas las salas. */
@@ -281,6 +283,18 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   setPendingRequest(tenant, request) {
     if (get().tenantKey === tenant) set({ pendingRequest: request });
+  },
+
+  async forgetSala(tenant) {
+    await secureStorage.remove(sessionKey(tenant));
+    await preferences.remove(PREF_KEYS.pushRegistered(tenant));
+    const mySalas = get().mySalas.filter(s => s !== tenant);
+    await saveMySalas(mySalas);
+    set({ mySalas });
+    if (get().tenantKey === tenant) {
+      configureHttpClient({ token: null });
+      set({ token: null, session: null, access: null });
+    }
   },
 
   async checkAccessRequest(tenant) {

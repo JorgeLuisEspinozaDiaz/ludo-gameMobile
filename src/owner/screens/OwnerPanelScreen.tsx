@@ -2,7 +2,7 @@ import { useNavigation } from '@react-navigation/native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { ArrowLeft, Check, Copy, HandCoins, LogOut, Search, X } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { formatDateTime, formatSoles } from '@/shared/lib/money';
 import { radius, space, useTheme } from '@/shared/theme/theme';
 import {
@@ -24,9 +24,8 @@ import {
   ownerRequest,
   type OwnerGrant,
   type OwnerPayout,
-  type OwnerPlayer,
   type OwnerRecharge,
-  type OwnerRoom,
+  type OwnerTarget,
 } from '../lib/ownerApi';
 import { useOwnerStore } from '../store/ownerStore';
 
@@ -168,10 +167,26 @@ function RechargesTab({ token }: { token: string }) {
                 </AppText>
               </View>
             </View>
-            <AppText variant="caption" tone="faint">
-              {formatDateTime(r.createdAt)}
-              {r.operationCode ? ` · Op. ${r.operationCode}` : ' · sin n.º de operación'}
-            </AppText>
+            <View style={styles.codeRow}>
+              <AppText variant="caption" tone="faint" style={styles.flex}>
+                {formatDateTime(r.createdAt)}
+                {r.operationCode ? ` · Op. ${r.operationCode}` : ''}
+              </AppText>
+              {r.securityCode ? (
+                <View style={[styles.codeBox, { borderColor: theme.goldLight }]}>
+                  <AppText variant="micro" tone="muted">
+                    CÓDIGO
+                  </AppText>
+                  <AppText variant="subtitle" tone="gold" style={styles.codeText}>
+                    {r.securityCode}
+                  </AppText>
+                </View>
+              ) : (
+                <AppText variant="caption" tone="faint">
+                  sin código
+                </AppText>
+              )}
+            </View>
             <View style={styles.actions}>
               <Button title="Llegó el pago" icon={Check} size="sm" fullWidth={false} loading={busy === r.id} onPress={() => void approve(r)} style={styles.flex} />
               <Button title="Rechazar" icon={X} size="sm" variant="ghost" fullWidth={false} disabled={busy === r.id} onPress={() => setRejecting(r)} />
@@ -301,47 +316,33 @@ function PayoutsTab({ token }: { token: string }) {
   );
 }
 
-// ───────────────────────────── Acreditar monedas ─────────────────────────────
+// ───────────────────────────── Cargar monedas a cuentas globales ─────────────────────────────
 
 function CoinsTab({ token }: { token: string }) {
   const theme = useTheme();
-  const { data: rooms } = useList<OwnerRoom[]>('/owner/grant-tenants', token);
+  const { data: targets, load: loadTargets } = useList<OwnerTarget[]>('/owner/grant-targets', token);
   const { data: history, load: loadHistory } = useList<OwnerGrant[]>('/owner/grants', token);
-  const [room, setRoom] = useState<OwnerRoom | null>(null);
-  const [q, setQ] = useState('');
-  const [players, setPlayers] = useState<OwnerPlayer[]>([]);
-  const [player, setPlayer] = useState<OwnerPlayer | null>(null);
+  const [target, setTarget] = useState<OwnerTarget | null>(null);
   const [coins, setCoins] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    setPlayer(null);
-    if (!room) return setPlayers([]);
-    const t = setTimeout(() => {
-      ownerRequest<OwnerPlayer[]>(`/owner/players?tenant=${encodeURIComponent(room.subdomain)}&q=${encodeURIComponent(q.trim())}`, { token })
-        .then(setPlayers)
-        .catch(err => toast.error(err.message));
-    }, 300);
-    return () => clearTimeout(t);
-  }, [room, q, token]);
-
   const n = Number(coins);
-  const valid = !!room && !!player && Number.isInteger(n) && n > 0 && reason.trim().length >= 3;
+  const valid = !!target && Number.isInteger(n) && n > 0 && reason.trim().length >= 3;
 
   const grant = async () => {
-    if (!valid || busy || !room || !player) return;
+    if (!valid || busy || !target) return;
     setBusy(true);
     try {
       const res = await ownerRequest<{ coins: number }>('/owner/grants', {
-        body: { tenant: room.subdomain, username: player.username, coins: n, reason: reason.trim() },
+        body: { accountId: target.id, coins: n, reason: reason.trim() },
         token,
       });
-      toast.success(`${n} monedas acreditadas a ${player.displayName} (ahora tiene ${res.coins})`);
-      setPlayer({ ...player, coins: res.coins });
-      setPlayers(list => list.map(p => (p.id === player.id ? { ...p, coins: res.coins } : p)));
+      toast.success(`${n} monedas cargadas a ${target.displayName} (ahora tiene ${res.coins})`);
+      setTarget({ ...target, coins: res.coins });
       setCoins('');
       setReason('');
+      loadTargets();
       loadHistory();
     } catch (err) {
       toast.error((err as Error).message);
@@ -352,66 +353,46 @@ function CoinsTab({ token }: { token: string }) {
 
   return (
     <View style={styles.section}>
-      <NoticeBanner tone="muted" text="Las monedas llegan al jugador al instante, sin pago ni solicitud. Si las regala, suman a lo que la sala retira." />
+      <NoticeBanner
+        tone="muted"
+        text="Monedas globales, sin pago: sirven para regalar en cualquier en vivo. Solo para cuentas globales; los jugadores recargan por Yape."
+      />
       <AppText variant="label" tone="muted">
-        SALA
+        CUENTA GLOBAL
       </AppText>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        {(rooms ?? []).map(r => {
-          const active = room?.id === r.id;
-          return (
+      {!targets ? (
+        <Loading />
+      ) : targets.length === 0 ? (
+        <AppText variant="caption" tone="muted">
+          No hay cuentas globales activas. Créalas en la consola.
+        </AppText>
+      ) : (
+        <Surface padded={false}>
+          {targets.map(t => (
             <Pressable
-              key={r.id}
-              onPress={() => setRoom(r)}
-              style={[styles.chip, { borderColor: active ? theme.goldLight : theme.line, backgroundColor: active ? 'rgba(245,183,10,0.15)' : 'rgba(255,255,255,0.04)' }]}
+              key={t.id}
+              onPress={() => setTarget(t)}
+              style={[styles.player, target?.id === t.id && { backgroundColor: 'rgba(245,183,10,0.15)' }]}
             >
-              <AppText variant="caption" color={active ? theme.goldLight : theme.text} style={styles.bold}>
-                {r.name}
+              <View style={styles.flex}>
+                <AppText variant="bodyStrong" numberOfLines={1}>
+                  {t.displayName}
+                </AppText>
+                <AppText variant="caption" tone="muted">
+                  @{t.username}
+                </AppText>
+              </View>
+              <AppText variant="caption" color={theme.goldLight} tabular>
+                {t.coins} monedas
               </AppText>
             </Pressable>
-          );
-        })}
-      </ScrollView>
-      {room ? (
-        <>
-          <TextField label="Jugador" value={q} onChangeText={setQ} placeholder="Buscar por usuario o nombre" autoCapitalize="none" />
-          <Surface padded={false}>
-            {players.length === 0 ? (
-              <AppText variant="caption" tone="muted" align="center" style={styles.emptyPlayers}>
-                Sin jugadores con ese nombre.
-              </AppText>
-            ) : (
-              players.map(p => (
-                <Pressable
-                  key={p.id}
-                  onPress={() => setPlayer(p)}
-                  style={[styles.player, player?.id === p.id && { backgroundColor: 'rgba(245,183,10,0.15)' }]}
-                >
-                  <View style={styles.flex}>
-                    <AppText variant="bodyStrong" numberOfLines={1}>
-                      {p.displayName}
-                    </AppText>
-                    <AppText variant="caption" tone="muted">
-                      @{p.username}
-                    </AppText>
-                  </View>
-                  <AppText variant="caption" tone="gold" tabular>
-                    {p.coins} monedas
-                  </AppText>
-                </Pressable>
-              ))
-            )}
-          </Surface>
-        </>
-      ) : (
-        <AppText variant="caption" tone="muted">
-          Elige la sala del jugador.
-        </AppText>
+          ))}
+        </Surface>
       )}
-      <TextField label="Monedas" value={coins} onChangeText={v => setCoins(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" placeholder="Ej.: 100" />
-      <TextField label="Motivo" value={reason} onChangeText={setReason} maxLength={200} placeholder="Ej.: premio del sorteo" />
+      <TextField label="Monedas" value={coins} onChangeText={v => setCoins(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" placeholder="Ej.: 1000" />
+      <TextField label="Motivo" value={reason} onChangeText={setReason} maxLength={200} placeholder="Ej.: regalos para el en vivo" />
       <Button
-        title={player ? `Acreditar ${coins || 0} monedas a ${player.displayName}` : 'Elige un jugador'}
+        title={target ? `Cargar ${coins || 0} monedas a ${target.displayName}` : 'Elige una cuenta'}
         icon={HandCoins}
         loading={busy}
         disabled={!valid}
@@ -419,12 +400,12 @@ function CoinsTab({ token }: { token: string }) {
       />
       {(history ?? []).length ? (
         <History
-          title="Últimas acreditaciones"
+          title="Últimas cargas"
           items={(history ?? []).map(g => ({
             id: g.id,
             status: 'APPROVED' as const,
             statusText: `+${g.coins}`,
-            title: `${g.displayName} · ${g.tenant.name}`,
+            title: g.account.displayName,
             detail: `por ${g.grantedBy} · ${g.reason}`,
             at: g.createdAt,
             note: null,
@@ -502,10 +483,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
   },
-  chips: { gap: space.xs, paddingVertical: 2 },
-  chip: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 7 },
+  codeRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  codeBox: { alignItems: 'center', borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: 2 },
+  codeText: { letterSpacing: 4, fontWeight: '900' },
   player: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.sm },
-  emptyPlayers: { padding: space.md },
   history: { gap: space.sm, marginTop: space.md },
   historyRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   loading: { alignItems: 'center', gap: space.sm, paddingVertical: space.xl },

@@ -3,12 +3,16 @@ import { AppState } from 'react-native';
 import { nativeApp } from '@/shared/native/nativeApp';
 import { ownerRequest } from '../lib/ownerApi';
 import { useOwnerStore } from '../store/ownerStore';
+import { useGlobalPlay } from './useGlobalPlay';
 
 /**
- * Vive en la raíz de la app: carga la sesión de dueño guardada, registra este celular para los
- * avisos de recargas y retiros, y refresca los contadores al volver a la app.
+ * Vive en la raíz de la app: carga la sesión de cuenta global guardada, entra con ella a la sala
+ * visible y, si tiene corona, registra este celular para los avisos de recargas y retiros y
+ * refresca los contadores al volver a la app.
  */
 export function useOwnerSession() {
+  // Cuenta global abierta: entra sola a la sala visible como jugador.
+  useGlobalPlay();
   const token = useOwnerStore(s => s.token);
   const isOwner = useOwnerStore(s => !!s.account?.isOwner);
 
