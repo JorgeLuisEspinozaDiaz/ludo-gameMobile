@@ -1,6 +1,7 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AccessLinkScreen } from '@/auth';
 import { SalaLinkScreen } from '@/rooms-feed';
+import { OwnerPanelScreen } from '@/owner';
 import { useTheme } from '@/shared/theme/theme';
 import { MainDrawer } from './MainDrawer';
 import type { RootStackParamList } from './types';
@@ -31,6 +32,11 @@ export function RootNavigator() {
         name="SalaLink"
         component={SalaLinkScreen}
         options={{ presentation: 'transparentModal', animation: 'none' }}
+      />
+      <Stack.Screen
+        name="Owner"
+        component={OwnerPanelScreen}
+        options={{ animation: 'slide_from_right' }}
       />
     </Stack.Navigator>
   );

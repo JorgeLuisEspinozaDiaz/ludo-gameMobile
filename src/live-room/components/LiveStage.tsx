@@ -257,7 +257,22 @@ export function LiveStage({
   );
 }
 
-/** Tarjeta de pago (Yape / Plin) de la sala: tocarla copia el número. */
+/** "975292370" → "975 292 370" (más fácil de leer y dictar). */
+const groupDigits = (n: string) => {
+  const d = n.replace(/\D/g, '');
+  return d.length === 9 ? d.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3') : n;
+};
+
+/** "GUSTAVO PEREZ" → "Gustavo": solo el primer nombre, para que la cápsula sea corta. */
+const firstName = (name?: string | null) => {
+  const w = name?.trim().split(/\s+/)[0];
+  return w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : null;
+};
+
+/**
+ * Pago de la sala (Yape / Plin) en una cápsula de una línea, del mismo estilo que la de sonido:
+ * número + primer nombre; tocarla copia el número. Ocupa lo mínimo sobre el video.
+ */
 function PayCard({ number, name }: { number: string; name?: string | null }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -266,65 +281,49 @@ function PayCard({ number, name }: { number: string; name?: string | null }) {
     return () => clearTimeout(t);
   }, [copied]);
   const copy = () => {
-    Clipboard.setString(number.replace(/\s/g, ''));
+    Clipboard.setString(number.replace(/\D/g, '') || number);
     setCopied(true);
-    toast.success('Número copiado');
+    toast.success('Número de Yape/Plin copiado');
   };
+  const holder = firstName(name);
   return (
     <Pressable
       onPress={copy}
-      style={({ pressed }) => [styles.pay, pressed && { opacity: 0.85 }]}
+      hitSlop={6}
+      style={({ pressed }) => [styles.pay, pressed && { opacity: 0.8 }]}
       accessibilityRole="button"
       accessibilityLabel={`Yape o Plin ${number}${
         name ? ` a nombre de ${name}` : ''
       }. Toca para copiar`}
     >
-      <LinearGradient
-        colors={['rgba(132,45,152,0.96)', 'rgba(76,20,96,0.96)']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.payInner}
+      <View style={styles.payIcon}>
+        <Icon icon={Wallet} size={12} color="#fff" />
+      </View>
+      <AppText variant="micro" color="#e9c6f2" style={styles.payLabel}>
+        YAPE
+      </AppText>
+      <AppText
+        variant="caption"
+        color="#fff"
+        tabular
+        numberOfLines={1}
+        style={styles.payNumber}
       >
-        <View style={styles.payIcon}>
-          <Icon icon={Wallet} size={16} color="#7b2a8f" />
-        </View>
-        <View style={styles.payTexts}>
-          <AppText
-            variant="micro"
-            color="rgba(255,255,255,0.75)"
-            style={styles.payLabel}
-          >
-            PAGA CON YAPE · PLIN
-          </AppText>
-          <AppText
-            color="#fff"
-            tabular
-            numberOfLines={1}
-            style={styles.payNumber}
-          >
-            {number}
-          </AppText>
-          {name ? (
-            <AppText
-              variant="micro"
-              color="rgba(255,255,255,0.8)"
-              numberOfLines={1}
-            >
-              a nombre de {name}
-            </AppText>
-          ) : null}
-        </View>
-        <View style={[styles.copyBtn, copied && styles.copied]}>
-          <Icon
-            icon={copied ? Check : Copy}
-            size={14}
-            color={copied ? '#fff' : '#7b2a8f'}
-          />
-          <AppText variant="micro" color={copied ? '#fff' : '#7b2a8f'}>
-            {copied ? 'Copiado' : 'Copiar'}
-          </AppText>
-        </View>
-      </LinearGradient>
+        {groupDigits(number)}
+      </AppText>
+      {holder ? (
+        <AppText
+          variant="caption"
+          color="rgba(255,255,255,0.65)"
+          numberOfLines={1}
+          style={styles.payName}
+        >
+          · {holder}
+        </AppText>
+      ) : null}
+      <View style={[styles.copyBtn, copied && styles.copied]}>
+        <Icon icon={copied ? Check : Copy} size={12} color="#fff" />
+      </View>
     </Pressable>
   );
 }
@@ -392,40 +391,36 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.2)',
   },
   pay: {
-    maxWidth: 270,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.22)',
-  },
-  payInner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.sm,
-    paddingVertical: 7,
-    paddingLeft: 8,
-    paddingRight: 7,
+    gap: 6,
+    maxWidth: 260,
+    height: 32,
+    paddingLeft: 4,
+    paddingRight: 4,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(170,80,190,0.55)',
   },
   payIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#fff',
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#7b2a8f',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  payTexts: { flexShrink: 1 },
   payLabel: { letterSpacing: 0.8 },
-  payNumber: { fontSize: 17, fontWeight: '900', letterSpacing: 0.6 },
+  payNumber: { fontWeight: '900', letterSpacing: 0.3 },
+  payName: { flexShrink: 1, fontWeight: '600' },
   copyBtn: {
-    flexDirection: 'row',
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
-    gap: 3,
-    marginLeft: space.xs,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    backgroundColor: '#fff',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)',
   },
   copied: { backgroundColor: '#16a34a' },
   menu: {

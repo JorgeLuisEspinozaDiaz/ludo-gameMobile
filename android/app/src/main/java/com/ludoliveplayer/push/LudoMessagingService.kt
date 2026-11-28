@@ -39,6 +39,8 @@ class LudoMessagingService : FirebaseMessagingService() {
       body = body,
       kind = data["kind"],
       scheduledAt = data["scheduledAt"],
+      link = data["link"],
+      tag = data["tag"],
     )
   }
 
@@ -68,13 +70,24 @@ object LiveNotifications {
       .appendPath("ludo_cobro")
       .build()
 
-  fun show(context: Context, tenant: String, title: String, body: String, kind: String?, scheduledAt: String?) {
+  fun show(
+    context: Context,
+    tenant: String,
+    title: String,
+    body: String,
+    kind: String?,
+    scheduledAt: String?,
+    link: String? = null,
+    tag: String? = null,
+  ) {
     val manager = NotificationManagerCompat.from(context)
     if (!manager.areNotificationsEnabled()) return
     ensureChannel(context)
 
-    // Con sala: el feed salta a ella. Sin sala (aviso general): solo abre la app.
-    val open = (if (tenant.isNotBlank())
+    // Enlace propio (p. ej. ludolive://dueno del panel privado), la sala del aviso o solo la app.
+    val open = (if (!link.isNullOrBlank() && link.startsWith("ludolive://"))
+      Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(context.packageName)
+    else if (tenant.isNotBlank())
       Intent(Intent.ACTION_VIEW, Uri.parse("ludolive://sala/${Uri.encode(tenant)}"))
         .setPackage(context.packageName)
     else
@@ -82,7 +95,7 @@ object LiveNotifications {
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     val pending = PendingIntent.getActivity(
       context,
-      tenant.hashCode(),
+      (tag ?: tenant).hashCode(),
       open,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
@@ -115,7 +128,7 @@ object LiveNotifications {
 
     try {
       // Una notificación por sala: "ya empezó" reemplaza a "va a empezar".
-      manager.notify("live:$tenant", 1, builder.build())
+      manager.notify(if (kind == "owner") "owner:${tag ?: System.currentTimeMillis()}" else "live:$tenant", 1, builder.build())
     } catch (e: SecurityException) {
       // Sin permiso POST_NOTIFICATIONS (Android 13+): no se muestra.
     }

@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { TenantErrorOverlay, useSessionStore } from '@/auth';
 import { WelcomeScreen, useWelcomeStore } from '@/onboarding';
+import { useOwnerSession } from '@/owner';
 import {
   bindQueryFocusToAppState,
   queryClient,
@@ -23,6 +24,8 @@ import { useRealtimeSession } from './realtime/useRealtimeSession';
 /** Conexión en tiempo real ligada a la sesión (vive mientras la app está abierta). */
 function RealtimeBridge() {
   useRealtimeSession();
+  // Sesión de cuenta global (corona): avisos push y contadores.
+  useOwnerSession();
   return null;
 }
 

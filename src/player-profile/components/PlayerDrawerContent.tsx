@@ -9,6 +9,7 @@ import {
   Bell,
   Camera,
   Coins,
+  Crown,
   Dices,
   Gift,
   KeyRound,
@@ -44,6 +45,7 @@ import {
   Icon,
 } from '@/shared/ui';
 import { useProfilePhoto } from '../hooks/useProfilePhoto';
+import { OwnerAccessSheet, useOwnerStore } from '@/owner';
 import { GiftSheet } from '@/gifts';
 import { useLiveRoomStore } from '@/live-room/store/liveRoomStore';
 import { ChangePinSheet } from './ChangePinSheet';
@@ -73,6 +75,9 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
   const [photoMenu, setPhotoMenu] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [coinsOpen, setCoinsOpen] = useState(false);
+  const [ownerOpen, setOwnerOpen] = useState(false);
+  const ownerIn = useOwnerStore(s => !!s.token && !!s.account?.isOwner);
+  const ownerPending = useOwnerStore(s => s.pending.recharges + s.pending.payouts);
   const isLive = useLiveRoomStore(s => s.live.isLive);
   const photo = useProfilePhoto();
   const avatarUri = absoluteUrl(tenantKey, session?.avatarUrl);
@@ -103,6 +108,12 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
     props.navigation.dispatch(CommonActions.navigate({ name, params }));
   const roomName = (key: string) =>
     rooms.find(r => r.subdomain === key)?.name ?? key;
+  /** Corona: con sesión abre el panel; sin sesión, el acceso privado (código → usuario). */
+  const openOwnerPanel = () => {
+    props.navigation.dispatch(DrawerActions.closeDrawer());
+    go('Owner');
+  };
+  const onCrown = () => (ownerIn ? openOwnerPanel() : setOwnerOpen(true));
   /** "Mis salas": el feed salta a esa sala y el menú se cierra. */
   const openSala = (key: string) => {
     useFeedStore.getState().focusRoom(key);
@@ -149,7 +160,8 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
       icon: Coins,
       label: 'Recargar monedas',
       onPress: () => setCoinsOpen(true),
-      show: !!session,
+      // Solo en salas con el módulo Regalos.
+      show: !!session && !!tenant?.giftsEnabled,
     },
     {
       icon: KeyRound,
@@ -170,6 +182,23 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
           colors={[theme.blue, theme.surface]}
           style={[styles.header, { paddingTop: insets.top + space.lg }]}
         >
+          {/* Acceso privado: solo un ícono, sin texto (no llama la atención de los jugadores). */}
+          <Pressable
+            onPress={onCrown}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Acceso privado"
+            style={[styles.crown, { top: insets.top + space.sm }]}
+          >
+            <Icon
+              icon={Crown}
+              size={18}
+              color={ownerIn ? theme.goldLight : 'rgba(255,255,255,0.45)'}
+            />
+            {ownerIn && ownerPending > 0 ? (
+              <View style={[styles.crownDot, { backgroundColor: theme.red }]} />
+            ) : null}
+          </Pressable>
           <Animated.View style={[styles.identity, headerStyle]}>
             <Animated.View style={avatarStyle}>
               <Pressable
@@ -353,6 +382,11 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
       </View>
       <PlaySheet visible={playOpen} onClose={() => setPlayOpen(false)} />
       <ChangePinSheet visible={pinOpen} onClose={() => setPinOpen(false)} />
+      <OwnerAccessSheet
+        visible={ownerOpen}
+        onClose={() => setOwnerOpen(false)}
+        onSignedIn={openOwnerPanel}
+      />
       {session ? (
         <GiftSheet
           visible={coinsOpen}
@@ -424,6 +458,15 @@ function Stat({
 }
 
 const styles = StyleSheet.create({
+  crown: { position: 'absolute', right: space.md, zIndex: 2, padding: 4 },
+  crownDot: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
   fill: { flex: 1 },
   flex: { flex: 1 },
   header: {

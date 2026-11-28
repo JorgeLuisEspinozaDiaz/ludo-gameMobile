@@ -18,6 +18,8 @@ export interface TenantPublicInfo {
   games?: string[];
   bingoMachineEnabled?: boolean;
   bingoWinCount?: number;
+  /** Módulo Regalos activo (lo activa la consola por sala): botón de regalos, recarga y animaciones. */
+  giftsEnabled?: boolean;
 }
 
 /** Nombre de marca (fallback: LudoLive). */

@@ -68,6 +68,7 @@ export function LiveRoomScreen() {
   // Invitado: sin /access/me. La sala está en el feed porque tiene en vivo; nada más se muestra.
   const hasModule: typeof planHas = m => (guest ? m === 'live' : planHas(m));
   const tenant = useSessionStore(s => s.tenant);
+  const giftsEnabled = !!tenant?.giftsEnabled;
   const tenantKey = useSessionStore(s => s.tenantKey);
   const round = useBoardStore(s => s.round);
   const live = useLiveRoomStore(s => s.live);
@@ -248,14 +249,17 @@ export function LiveRoomScreen() {
                       onPress={() => navigation.openDrawer()}
                     />
                   ) : null}
-                  <IconButton
-                    icon={Gift}
-                    label="Regalos"
-                    color="#fde68a"
-                    background="rgba(245,183,10,0.22)"
-                    ring="rgba(245,183,10,0.55)"
-                    onPress={() => setGiftsOpen(true)}
-                  />
+                  {/* Regalos: solo si la consola activó el módulo para esta sala. */}
+                  {giftsEnabled ? (
+                    <IconButton
+                      icon={Gift}
+                      label="Regalos"
+                      color="#fde68a"
+                      background="rgba(245,183,10,0.22)"
+                      ring="rgba(245,183,10,0.55)"
+                      onPress={() => setGiftsOpen(true)}
+                    />
+                  ) : null}
                   <HeartButton
                     active={likes > 0 || combo > 0}
                     combo={combo}
@@ -274,7 +278,7 @@ export function LiveRoomScreen() {
       </Animated.View>
 
       <HeartsLayer hearts={hearts} onDone={remove} />
-      <GiftOverlay bannersTop={headerTop + 175} />
+      {giftsEnabled ? <GiftOverlay bannersTop={headerTop + 175} /> : null}
       <RoundFinishedBanner me={me} top={headerTop + 50} />
       <RankingAlertBanner top={headerTop + 60} />
       <ChallengeWinDialog />
@@ -287,7 +291,7 @@ export function LiveRoomScreen() {
         onClose={() => setChallengesOpen(false)}
       />
       <PlaySheet visible={playOpen} onClose={() => setPlayOpen(false)} />
-      {!guest ? (
+      {!guest && giftsEnabled ? (
         <GiftSheet
           visible={giftsOpen}
           onClose={() => setGiftsOpen(false)}

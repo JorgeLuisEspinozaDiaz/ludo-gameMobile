@@ -34,6 +34,8 @@ export const linking: LinkingOptions<RootStackParamList> = {
     screens: {
       AccessLink: 'jugar',
       SalaLink: 'sala/:sala',
+      // Aviso push de recarga o retiro (solo abre si hay sesión de dueño).
+      Owner: 'dueno',
     },
   },
   async getInitialURL() {

@@ -38,6 +38,8 @@ export type RootStackParamList = {
   Main: NavigatorScreenParams<DrawerParamList> | undefined;
   AccessLink: AccessLinkParams | undefined;
   SalaLink: { sala?: string } | undefined;
+  /** Panel privado de las cuentas globales con corona (ludolive://dueno). */
+  Owner: undefined;
 };
 
 declare global {
