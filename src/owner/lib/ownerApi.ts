@@ -1,8 +1,13 @@
-import { APP_CONFIG, DIRECTORY_ORIGIN } from '@/shared/config/app.config';
+import { useSessionStore } from '@/auth/store/sessionStore';
+import { APP_CONFIG, DIRECTORY_ORIGIN, originFor } from '@/shared/config/app.config';
 
 /**
  * Cliente de la API de cuentas globales (ruta maestra /api/global, sin sala): ingreso del dueño y
- * su panel. Va al host de plataforma (el mismo del directorio de salas) con `x-global-token`.
+ * su panel, con `x-global-token`.
+ *
+ * Igual que el directorio de salas: primero el host de plataforma y, si no responde (dominio sin
+ * configurar, sin HTTPS…), el MISMO endpoint en el dominio de una sala (la ruta es maestra y
+ * responde igual en cualquier subdominio). El que funcionó se recuerda para las siguientes.
  */
 export class OwnerApiError extends Error {
   constructor(
@@ -20,29 +25,68 @@ export const onOwnerUnauthorized = (fn: () => void) => {
   unauthorized = fn;
 };
 
+/** Último origen que respondió (se prueba primero). */
+let workingOrigin: string | null = null;
+
+function candidateOrigins(): string[] {
+  const s = useSessionStore.getState();
+  const rooms = [s.tenantKey, ...s.mySalas, ...APP_CONFIG.directoryFallbackTenants].filter(
+    (t): t is string => !!t,
+  );
+  return [workingOrigin, DIRECTORY_ORIGIN, ...rooms.map(t => originFor(t))].filter(
+    (o, i, all): o is string => !!o && all.indexOf(o) === i,
+  );
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.min(APP_CONFIG.requestTimeoutMs, 10_000));
+  try {
+    const res = await fetch(url, { ...init, signal: controller.signal });
+    const text = await res.text();
+    return { res, text };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function ownerRequest<T>(
   path: string,
   options: { method?: 'GET' | 'POST'; body?: unknown; token?: string | null } = {},
 ): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), APP_CONFIG.requestTimeoutMs);
-  let res: Response;
-  try {
-    res = await fetch(`${DIRECTORY_ORIGIN}/api/global${path}`, {
-      method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(options.token ? { 'x-global-token': options.token } : {}),
-      },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: controller.signal,
-    });
-  } catch {
-    clearTimeout(timer);
-    throw new OwnerApiError('Sin conexión. Revisa tu internet.', 0, 'NETWORK');
+  const init: RequestInit = {
+    method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(options.token ? { 'x-global-token': options.token } : {}),
+    },
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  };
+
+  let reply: { res: Response; text: string } | null = null;
+  for (const origin of candidateOrigins()) {
+    try {
+      const attempt = await fetchWithTimeout(`${origin}/api/global${path}`, init);
+      // Un 404 de "ruta no existe" en este host (backend sin actualizar o host que no es el de la
+      // API): se prueba el siguiente. Los 404 de la propia API traen `code`/JSON de Nest.
+      if (attempt.res.status === 404 && !/"statusCode"/.test(attempt.text) && origin !== candidateOrigins().at(-1)) continue;
+      reply = attempt;
+      workingOrigin = origin;
+      break;
+    } catch {
+      // Sin respuesta de este host: el siguiente.
+    }
   }
-  const text = await res.text().finally(() => clearTimeout(timer));
+  if (!reply) {
+    throw new OwnerApiError(
+      'No pudimos conectar con el servidor. Revisa tu internet o vuelve a intentarlo en un momento.',
+      0,
+      'NETWORK',
+    );
+  }
+
+  const { res, text } = reply;
   let data: { message?: string | string[]; code?: string } | null = null;
   try {
     data = text ? JSON.parse(text) : null;
@@ -50,7 +94,11 @@ export async function ownerRequest<T>(
     data = null;
   }
   if (!res.ok) {
-    const message = Array.isArray(data?.message) ? data!.message.join(' · ') : data?.message ?? `Error ${res.status}`;
+    let message = Array.isArray(data?.message) ? data!.message.join(' · ') : data?.message ?? `Error ${res.status}`;
+    // Nest responde "Cannot POST /api/global/..." si el backend todavía no tiene esta función.
+    if (res.status === 404 && /^Cannot (GET|POST)/.test(message)) {
+      message = 'El servidor aún no tiene esta función. Actualiza y reinicia el backend.';
+    }
     if (res.status === 401 && data?.code === 'GLOBAL_SESSION') unauthorized?.();
     throw new OwnerApiError(message, res.status, data?.code);
   }

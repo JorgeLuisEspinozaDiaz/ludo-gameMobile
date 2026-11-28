@@ -10,6 +10,8 @@
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "publish:apk": "node scripts/publish-apk.mjs",
+    "sync:d": "node scripts/sync-to-d.mjs",
+    "android:d": "node scripts/sync-to-d.mjs && npm --prefix D:/LudoLivePlayer run android -- --active-arch-only",
     "bundle:android": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output ../.bundle-check/index.android.bundle --assets-dest ../.bundle-check/res"
   },
   "dependencies": {
