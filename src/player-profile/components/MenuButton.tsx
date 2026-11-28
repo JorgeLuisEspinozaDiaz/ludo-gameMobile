@@ -2,6 +2,7 @@ import { DrawerActions, useNavigation } from '@react-navigation/native';
 import { Menu, UserRound } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSessionStore } from '@/auth';
+import { absoluteUrl } from '@/shared/config/app.config';
 import { useTheme } from '@/shared/theme/theme';
 import { Avatar, Icon } from '@/shared/ui';
 
@@ -13,6 +14,9 @@ export function MenuButton() {
   const theme = useTheme();
   const navigation = useNavigation();
   const name = useSessionStore(s => s.session?.displayName ?? null);
+  const avatar = useSessionStore(s =>
+    absoluteUrl(s.tenantKey, s.session?.avatarUrl),
+  );
   return (
     <Pressable
       onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
@@ -22,7 +26,7 @@ export function MenuButton() {
       hitSlop={6}
     >
       {name ? (
-        <Avatar name={name} size={34} ring={theme.goldLight} />
+        <Avatar name={name} uri={avatar} size={34} ring={theme.goldLight} />
       ) : (
         <View style={[styles.guest, { borderColor: theme.goldLight }]}>
           <Icon icon={UserRound} size={18} color="#fff" />

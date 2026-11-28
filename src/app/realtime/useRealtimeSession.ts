@@ -10,6 +10,7 @@ import {
   bindChallengesRealtime,
   useChallengesStore,
 } from '@/challenges/store/challengesStore';
+import { bindGiftsRealtime, useGiftsStore } from '@/gifts';
 import {
   bindLiveRoomRealtime,
   useLiveRoomStore,
@@ -39,6 +40,7 @@ function resetRoomState() {
   useRewardsStore.getState().reset();
   useLiveRoomStore.getState().reset();
   useChallengesStore.getState().reset();
+  useGiftsStore.getState().reset();
 }
 
 /**
@@ -71,19 +73,23 @@ export function useRealtimeSession() {
         });
     });
     // El organizador respondió la solicitud: se reclama (aprobada → entra sola, sin PIN).
-    on('access:approved', () =>
-      void useSessionStore.getState().checkAccessRequest(tenantKey),
+    on(
+      'access:approved',
+      () => void useSessionStore.getState().checkAccessRequest(tenantKey),
     );
-    on('access:rejected', () =>
-      void useSessionStore.getState().checkAccessRequest(tenantKey),
+    on(
+      'access:rejected',
+      () => void useSessionStore.getState().checkAccessRequest(tenantKey),
     );
     // La cuenta se abrió con su PIN en otro dispositivo (traspaso de la sesión única).
-    on('session:moved', () =>
-      void useSessionStore.getState().logout({
-        remote: false,
-        notice:
-          'Tu cuenta se abrió en otro dispositivo (web u otro celular). Para jugar aquí otra vez, entra con tu PIN.',
-      }),
+    on(
+      'session:moved',
+      () =>
+        void useSessionStore.getState().logout({
+          remote: false,
+          notice:
+            'Tu cuenta se abrió en otro dispositivo (web u otro celular). Para jugar aquí otra vez, entra con tu PIN.',
+        }),
     );
     on('disconnect', (reason: string) => {
       if (useSessionStore.getState().tenantError?.code === 'IP_BLOCKED') return;
@@ -146,8 +152,9 @@ export function useRealtimeSession() {
     bindRankingRealtime(on);
     bindRewardsRealtime(on);
     bindChallengesRealtime(on);
-    bindLiveRoomRealtime(on, me, name =>
-      useSessionStore.getState().renameSelf(name),
+    bindGiftsRealtime(on);
+    bindLiveRoomRealtime(on, me, patch =>
+      useSessionStore.getState().patchSelf(patch),
     );
 
     socket.connect();

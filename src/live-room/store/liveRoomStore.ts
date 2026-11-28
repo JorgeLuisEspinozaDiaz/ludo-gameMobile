@@ -77,7 +77,9 @@ export const useLiveRoomStore = create<LiveRoomState>(set => ({
 export function bindLiveRoomRealtime(
   on: ScopedOn,
   me: () => string | undefined,
-  onRenamedSelf: (name: string) => void,
+  onSelfChanged: (
+    patch: Partial<Pick<ChatMessage, 'displayName' | 'avatarUrl'>>,
+  ) => void,
 ) {
   on('live:state', (live: LiveState) =>
     useLiveRoomStore.setState({ live: { ...EMPTY_LIVE, ...live } }),
@@ -132,7 +134,7 @@ export function bindLiveRoomRealtime(
     },
   );
   on('user:renamed', (ev: { userId: string; displayName: string }) => {
-    if (ev.userId === me()) onRenamedSelf(ev.displayName);
+    if (ev.userId === me()) onSelfChanged({ displayName: ev.displayName });
     useLiveRoomStore.setState(s => ({
       chat: s.chat.map(m =>
         m.userId === ev.userId ? { ...m, displayName: ev.displayName } : m,
@@ -141,6 +143,15 @@ export function bindLiveRoomRealtime(
         s.live.broadcasterUserId === ev.userId
           ? { ...s.live, broadcasterName: ev.displayName }
           : s.live,
+    }));
+  });
+  // Foto de perfil nueva (de cualquiera): cambia al instante en sus mensajes del chat.
+  on('user:avatar', (ev: { userId: string; avatarUrl: string | null }) => {
+    if (ev.userId === me()) onSelfChanged({ avatarUrl: ev.avatarUrl });
+    useLiveRoomStore.setState(s => ({
+      chat: s.chat.map(m =>
+        m.userId === ev.userId ? { ...m, avatarUrl: ev.avatarUrl } : m,
+      ),
     }));
   });
 }

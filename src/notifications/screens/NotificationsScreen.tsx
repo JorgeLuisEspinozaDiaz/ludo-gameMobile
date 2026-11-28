@@ -3,15 +3,25 @@ import {
   type DrawerActionHelpers,
   type ParamListBase,
 } from '@react-navigation/native';
-import { BellRing, Menu, Trophy, Wallet, Radio } from 'lucide-react-native';
+import {
+  BellRing,
+  Menu,
+  Trophy,
+  Volume2,
+  Wallet,
+  Radio,
+} from 'lucide-react-native';
 import { View } from 'react-native';
+import { nativeApp } from '@/shared/native/nativeApp';
 import { space, useTheme } from '@/shared/theme/theme';
 import {
   AppText,
+  Button,
   Icon,
   IconButton,
   ScreenTemplate,
   Surface,
+  toast,
 } from '@/shared/ui';
 import { NotificationPermissionCard } from '../components/NotificationPermissionCard';
 
@@ -37,6 +47,13 @@ const TOPICS = [
 export function NotificationsScreen() {
   const theme = useTheme();
   const navigation = useNavigation<DrawerActionHelpers<ParamListBase>>();
+  const testNotification = async () => {
+    const shown = await nativeApp.testLiveNotification();
+    if (shown === false)
+      toast.error('Activa las notificaciones de LudoLive para probar el aviso');
+    else if (shown === null)
+      toast.info('Actualiza la app para probar el aviso');
+  };
   return (
     <ScreenTemplate
       title="Notificaciones"
@@ -67,6 +84,16 @@ export function NotificationsScreen() {
             </View>
           </View>
         ))}
+        <Button
+          title="Probar aviso y sonido"
+          icon={Volume2}
+          variant="ghost"
+          onPress={() => void testNotification()}
+        />
+        <AppText variant="caption" tone="muted">
+          Si tu celular está en silencio o en No molestar, el aviso llega sin
+          sonido.
+        </AppText>
       </Surface>
     </ScreenTemplate>
   );

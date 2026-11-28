@@ -6,6 +6,8 @@ import {
   StyleSheet,
   View,
   useWindowDimensions,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -17,6 +19,7 @@ import type { LudoColor, PurchaseView, RoundState } from '@/shared/types/api';
 import { AppText, Icon } from '@/shared/ui';
 import { useBoardActions } from '../hooks/useBoardActions';
 import { BuySheet, CloseSheet, GiftSheet, ReleaseSheet } from './BoardSheets';
+import { PromoBadge } from './PromoBadge';
 
 const EMPTY: PurchaseView[] = [];
 
@@ -43,6 +46,8 @@ export function ColorBoard({
   const [closeColor, setCloseColor] = useState<LudoColor | null>(null);
   const [closingAll, setClosingAll] = useState(false);
   const [gifting, setGifting] = useState<PurchaseView | null>(null);
+  // Tamaño del recuadro de un color (todos iguales): el ×N de promo da vueltas sobre su borde.
+  const [head, setHead] = useState({ w: 0, h: 0 });
   const open = round.status === 'OPEN';
   const busy = actions.busyColor !== null || actions.buyingAll;
 
@@ -128,20 +133,37 @@ export function ColorBoard({
         </View>
       ) : null}
 
-      {/* Cabecera: tocar el color abre la compra. Promo: badge ×N. */}
-      <Row>
-        {columns.map(c => {
+      {/* Cabecera: tocar el color abre la compra. Promo: badge ×N girando alrededor. */}
+      <Row
+        style={
+          open && columns.some(c => c.multiplier > 1)
+            ? styles.promoRow
+            : undefined
+        }
+      >
+        {columns.map((c, i) => {
           const meta = metaOf(c.color);
           const canBuy = open && c.remainingSlots > 0 && !busy;
+          const promo = open && c.multiplier > 1;
           return (
             <Pressable
               key={c.color}
-              style={styles.flex}
+              style={[styles.flex, promo && styles.promoCell]}
               disabled={!canBuy}
               onPress={() => tryBuy(c.color)}
-              accessibilityLabel={`Comprar ${meta.label}`}
+              accessibilityLabel={`Comprar ${meta.label}${
+                promo ? `, promo ×${c.multiplier}` : ''
+              }`}
             >
               <LinearGradient
+                onLayout={
+                  i === 0
+                    ? e => {
+                        const { width: w, height: h } = e.nativeEvent.layout;
+                        if (w !== head.w || h !== head.h) setHead({ w, h });
+                      }
+                    : undefined
+                }
                 colors={[meta.light, meta.hex, meta.dark]}
                 start={{ x: 0.2, y: 0 }}
                 end={{ x: 0.8, y: 1 }}
@@ -166,12 +188,13 @@ export function ColorBoard({
                     : meta.label.toUpperCase()}
                 </AppText>
               </LinearGradient>
-              {open && c.multiplier > 1 ? (
-                <View style={[styles.promo, { backgroundColor: theme.gold }]}>
-                  <AppText variant="micro" color={theme.onAccent}>
-                    ×{c.multiplier}
-                  </AppText>
-                </View>
+              {promo ? (
+                <PromoBadge
+                  multiplier={c.multiplier}
+                  width={head.w}
+                  height={head.h}
+                  phase={i * 0.12}
+                />
               ) : null}
             </Pressable>
           );
@@ -356,9 +379,17 @@ export function ColorBoard({
   );
 }
 
-function Row({ n, children }: { n?: number; children: ReactNode }) {
+function Row({
+  n,
+  children,
+  style,
+}: {
+  n?: number;
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, style]}>
       <AppText
         variant="micro"
         color="rgba(255,255,255,0.5)"
@@ -403,15 +434,9 @@ const styles = StyleSheet.create({
   num: { width: 14 },
   flex: { flex: 1 },
   head: { borderRadius: radius.sm, paddingVertical: 7, alignItems: 'center' },
-  promo: {
-    position: 'absolute',
-    top: -8,
-    right: -2,
-    borderRadius: radius.pill,
-    paddingHorizontal: 4,
-    minWidth: 16,
-    alignItems: 'center',
-  },
+  // Espacio arriba y abajo para que el ×N pase por el borde sin pisar otras filas.
+  promoRow: { marginTop: 4, marginBottom: 8 },
+  promoCell: { zIndex: 2 },
   mini: {
     flex: 1,
     height: 20,

@@ -10,6 +10,8 @@ import Animated, {
   FadeOut,
   LinearTransition,
 } from 'react-native-reanimated';
+import { useSessionStore } from '@/auth';
+import { absoluteUrl } from '@/shared/config/app.config';
 import { space, useTheme } from '@/shared/theme/theme';
 import { AppText, Avatar } from '@/shared/ui';
 import { useLiveRoomStore } from '../store/liveRoomStore';
@@ -17,6 +19,7 @@ import { useLiveRoomStore } from '../store/liveRoomStore';
 /** Chat estilo TikTok sobre el video: últimos 12 mensajes y el aviso "X se unió". */
 export function ChatOverlay() {
   const theme = useTheme();
+  const tenantKey = useSessionStore(s => s.tenantKey);
   const chat = useLiveRoomStore(s => s.chat);
   const lastJoin = useLiveRoomStore(s => s.lastJoin);
   const messages = useMemo(() => chat.slice(-12), [chat]);
@@ -80,6 +83,7 @@ export function ChatOverlay() {
             >
               <Avatar
                 name={m.displayName}
+                uri={absoluteUrl(tenantKey, m.avatarUrl)}
                 size={28}
                 ring={staff ? theme.goldLight : undefined}
               />

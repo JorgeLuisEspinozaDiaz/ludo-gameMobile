@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El sonido del aviso "en vivo" se usa por nombre (android.resource://…/raw/ludo_cobro): que la
+     reducción de recursos del build de release nunca lo quite. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/ludo_cobro" />

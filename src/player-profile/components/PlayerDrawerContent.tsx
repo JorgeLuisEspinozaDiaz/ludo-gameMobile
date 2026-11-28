@@ -7,8 +7,11 @@ import { CommonActions, DrawerActions } from '@react-navigation/native';
 import {
   Backpack,
   Bell,
+  Camera,
+  Coins,
   Dices,
   Gift,
+  KeyRound,
   LogOut,
   Radio,
   Star,
@@ -16,7 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Animated, {
   interpolate,
@@ -29,6 +32,7 @@ import { useBackpackStore } from '@/backpack/store/backpackStore';
 import { NotificationPermissionCard } from '@/notifications';
 import { LeagueBadge, positionOf, useRankingStore } from '@/ranking';
 import { useFeedStore } from '@/rooms-feed/store/feedStore';
+import { absoluteUrl } from '@/shared/config/app.config';
 import { balanceColor, radius, space, useTheme } from '@/shared/theme/theme';
 import {
   AnimatedCounter,
@@ -39,6 +43,10 @@ import {
   Dialog,
   Icon,
 } from '@/shared/ui';
+import { useProfilePhoto } from '../hooks/useProfilePhoto';
+import { GiftSheet } from '@/gifts';
+import { useLiveRoomStore } from '@/live-room/store/liveRoomStore';
+import { ChangePinSheet } from './ChangePinSheet';
 
 /**
  * Menú lateral (ícono de usuario, a la izquierda) de la sala VISIBLE del feed: identidad, saldo,
@@ -62,7 +70,16 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
   const ranking = useRankingStore(s => s.ranking);
   const { hasModule } = useAccess();
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
+  const [coinsOpen, setCoinsOpen] = useState(false);
+  const isLive = useLiveRoomStore(s => s.live.isLive);
+  const photo = useProfilePhoto();
+  const avatarUri = absoluteUrl(tenantKey, session?.avatarUrl);
   const position = positionOf(ranking, session?.userId);
+  /** Sin foto: abre la galería. Con foto: elegir entre cambiarla o quitarla. */
+  const onAvatarPress = () =>
+    avatarUri ? setPhotoMenu(true) : void photo.change();
 
   const headerStyle = useAnimatedStyle(() => ({
     opacity: interpolate(progress.value, [0, 0.6, 1], [0, 0.6, 1]),
@@ -128,6 +145,19 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
       onPress: () => go('Notifications'),
       show: true,
     },
+    {
+      icon: Coins,
+      label: 'Recargar monedas',
+      onPress: () => setCoinsOpen(true),
+      show: !!session,
+    },
+    {
+      icon: KeyRound,
+      label: 'Cambiar mi PIN',
+      onPress: () => setPinOpen(true),
+      // Solo jugadores: el equipo de la sala entra con contraseña, no con PIN.
+      show: session?.role === 'USER',
+    },
   ];
 
   return (
@@ -142,11 +172,41 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
         >
           <Animated.View style={[styles.identity, headerStyle]}>
             <Animated.View style={avatarStyle}>
-              <Avatar
-                name={session?.displayName ?? '?'}
-                size={64}
-                ring={theme.goldLight}
-              />
+              <Pressable
+                onPress={onAvatarPress}
+                disabled={!session || photo.busy}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  avatarUri
+                    ? 'Cambiar o quitar tu foto'
+                    : 'Subir tu foto de perfil'
+                }
+                hitSlop={6}
+              >
+                <Avatar
+                  name={session?.displayName ?? '?'}
+                  uri={avatarUri}
+                  size={64}
+                  ring={theme.goldLight}
+                />
+                {session ? (
+                  <View
+                    style={[
+                      styles.camera,
+                      {
+                        backgroundColor: theme.gold,
+                        borderColor: theme.surface,
+                      },
+                    ]}
+                  >
+                    {photo.busy ? (
+                      <ActivityIndicator size="small" color={theme.onAccent} />
+                    ) : (
+                      <Icon icon={Camera} size={13} color={theme.onAccent} />
+                    )}
+                  </View>
+                ) : null}
+              </Pressable>
             </Animated.View>
             <View style={styles.flex}>
               <AppText variant="subtitle" numberOfLines={1}>
@@ -292,6 +352,36 @@ export function PlayerDrawerContent(props: DrawerContentComponentProps) {
         ) : null}
       </View>
       <PlaySheet visible={playOpen} onClose={() => setPlayOpen(false)} />
+      <ChangePinSheet visible={pinOpen} onClose={() => setPinOpen(false)} />
+      {session ? (
+        <GiftSheet
+          visible={coinsOpen}
+          onClose={() => setCoinsOpen(false)}
+          live={isLive}
+          initialView="recharge"
+        />
+      ) : null}
+
+      <Dialog
+        visible={photoMenu}
+        onClose={() => setPhotoMenu(false)}
+        title="Tu foto de perfil"
+        message="Se ve en tu menú y junto a tus mensajes del chat de esta sala."
+        confirmLabel="Cambiar foto"
+        onConfirm={() => {
+          setPhotoMenu(false);
+          void photo.change();
+        }}
+      >
+        <Button
+          title="Quitar foto"
+          variant="ghost"
+          onPress={() => {
+            setPhotoMenu(false);
+            void photo.remove();
+          }}
+        />
+      </Dialog>
 
       <Dialog
         visible={confirmLogout}
@@ -343,6 +433,17 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: radius.xl,
   },
   identity: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  camera: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   stats: { flexDirection: 'row', gap: space.sm },
   stat: {

@@ -23,7 +23,15 @@
       <!-- Avisos del en vivo (FCM): canal propio con cuenta regresiva (push/LudoMessagingService). -->
       <meta-data
         android:name="com.google.firebase.messaging.default_notification_channel_id"
-        android:value="en-vivo" />
+        android:value="en-vivo-cobro" />
+      <!-- Mensajes enviados desde la consola de Firebase con la app cerrada: los muestra Android
+           con este ícono y color (sin esto usa el ícono de la app, que sale como un cuadro blanco). -->
+      <meta-data
+        android:name="com.google.firebase.messaging.default_notification_icon"
+        android:resource="@drawable/ic_stat_live" />
+      <meta-data
+        android:name="com.google.firebase.messaging.default_notification_color"
+        android:resource="@color/notification_accent" />
       <service
         android:name=".push.LudoMessagingService"
         android:exported="false">

@@ -68,7 +68,10 @@ interface SessionState {
   checkAllAccessRequests(): Promise<void>;
   setAuthNotice(notice: string | null): void;
   setReferralCode(code: string | null): void;
-  renameSelf(displayName: string): void;
+  /** Cambios de mi propio perfil (nombre, foto): se guardan con la sesión de la sala visible. */
+  patchSelf(patch: Partial<Pick<Session, 'displayName' | 'avatarUrl'>>): void;
+  /** Vuelve a leer mi perfil (/auth/me): la sesión guardada puede ser anterior a la foto. */
+  refreshSelf(): Promise<void>;
 }
 
 const sessionKey = (tenant: string) => `session.${tenant}`;
@@ -148,7 +151,10 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         authNotice: null,
         pendingRequest: valid ? null : pending,
       });
-      if (valid) void get().loadAccess();
+      if (valid) {
+        void get().loadAccess();
+        void get().refreshSelf();
+      }
       else if (pending) void get().checkAccessRequest(key);
       return null;
     } catch (err) {
@@ -309,15 +315,30 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setAuthNotice: authNotice => set({ authNotice }),
   setReferralCode: referralCode => set({ referralCode }),
 
-  renameSelf(displayName) {
+  patchSelf(patch) {
     const { session, token, tenantKey } = get();
     if (!session || !token || !tenantKey) return;
-    const next = { ...session, displayName };
+    const next = { ...session, ...patch };
     set({ session: next });
     void secureStorage.set(sessionKey(tenantKey), {
       token,
       session: next,
     } satisfies StoredSession);
+  },
+
+  async refreshSelf() {
+    const { tenantKey, token } = get();
+    if (!tenantKey || !token) return;
+    try {
+      const me = await http.get<Session>('/auth/me');
+      if (get().tenantKey !== tenantKey || get().token !== token) return;
+      get().patchSelf({
+        displayName: me.displayName,
+        avatarUrl: me.avatarUrl ?? null,
+      });
+    } catch {
+      /* sin red o sesión cerrada: se queda lo guardado (401 lo maneja el cliente HTTP) */
+    }
   },
 }));
 

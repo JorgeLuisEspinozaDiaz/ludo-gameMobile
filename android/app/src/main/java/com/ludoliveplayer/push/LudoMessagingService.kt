@@ -3,7 +3,9 @@ package com.ludoliveplayer.push
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ContentResolver
 import android.content.Context
+import android.media.AudioAttributes
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -48,7 +50,23 @@ class LudoMessagingService : FirebaseMessagingService() {
 }
 
 object LiveNotifications {
-  private const val CHANNEL_ID = "en-vivo"
+  /**
+   * Canal con el sonido propio (res/raw/ludo_cobro.wav, timbre tipo "cobro recibido").
+   * Android no deja cambiar el sonido de un canal ya creado: por eso es un id nuevo y el canal
+   * viejo ("en-vivo", con el sonido del sistema) se borra. Para cambiar el sonido otra vez, usar
+   * otro id.
+   */
+  private const val CHANNEL_ID = "en-vivo-cobro"
+  private const val OLD_CHANNEL_ID = "en-vivo"
+  private val VIBRATION = longArrayOf(0, 120, 80, 160)
+
+  private fun soundUri(context: Context): Uri =
+    Uri.Builder()
+      .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
+      .authority(context.packageName)
+      .appendPath("raw")
+      .appendPath("ludo_cobro")
+      .build()
 
   fun show(context: Context, tenant: String, title: String, body: String, kind: String?, scheduledAt: String?) {
     val manager = NotificationManagerCompat.from(context)
@@ -77,6 +95,9 @@ object LiveNotifications {
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setCategory(NotificationCompat.CATEGORY_EVENT)
+      // Android 7 (sin canales): el sonido y la vibración van en la notificación misma.
+      .setSound(soundUri(context))
+      .setVibrate(VIBRATION)
       .setAutoCancel(true)
       .setContentIntent(pending)
 
@@ -104,10 +125,19 @@ object LiveNotifications {
   fun ensureChannel(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val system = context.getSystemService(NotificationManager::class.java) ?: return
+    if (system.getNotificationChannel(OLD_CHANNEL_ID) != null) system.deleteNotificationChannel(OLD_CHANNEL_ID)
     if (system.getNotificationChannel(CHANNEL_ID) != null) return
+    val audio = AudioAttributes.Builder()
+      .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+      .build()
     system.createNotificationChannel(
       NotificationChannel(CHANNEL_ID, "En vivo", NotificationManager.IMPORTANCE_HIGH).apply {
         description = "Cuando una de tus salas va a empezar o ya está en vivo"
+        setSound(soundUri(context), audio)
+        enableVibration(true)
+        vibrationPattern = VIBRATION
+        enableLights(true)
       },
     )
   }

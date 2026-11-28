@@ -8,6 +8,7 @@ import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.livekit.reactnative.LiveKitReactNative
 import com.livekit.reactnative.audio.AudioType
+import com.ludoliveplayer.giftvideo.GiftVideoPackage
 import com.ludoliveplayer.nativeapp.LudoNativePackage
 import com.ludoliveplayer.push.LiveNotifications
 
@@ -16,8 +17,12 @@ class MainApplication : Application(), ReactApplication {
   override val reactHost: ReactHost by lazy {
     getDefaultReactHost(
       context = applicationContext,
-      // + LudoNative: splash y token de avisos push (código propio de la app).
-      packageList = PackageList(this).packages.apply { add(LudoNativePackage()) },
+      // + LudoNative: splash, avisos push y foto de perfil; GiftVideo: videos de regalos.
+      packageList =
+        PackageList(this).packages.apply {
+          add(LudoNativePackage())
+          add(GiftVideoPackage())
+        },
     )
   }
 

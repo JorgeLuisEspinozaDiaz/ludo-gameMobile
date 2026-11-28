@@ -86,6 +86,8 @@ export interface Session {
   userId: string;
   username: string;
   displayName: string;
+  /** Foto de perfil (ruta /api/media/…); null o ausente = inicial. */
+  avatarUrl?: string | null;
   role: Role;
   tenantId: string;
   tenantSlug: string;
@@ -484,6 +486,8 @@ export interface ChatMessage {
   id: string;
   userId: string;
   displayName: string;
+  /** Foto de perfil del autor (backend anterior: ausente). */
+  avatarUrl?: string | null;
   role: Role;
   isGuest: boolean;
   text: string;

@@ -1,11 +1,18 @@
 import { Flame } from 'lucide-react-native';
-import { Image, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSessionStore } from '@/auth';
 import { absoluteUrl } from '@/shared/config/app.config';
 import { fmtInt } from '@/shared/lib/money';
-import { radius, space, useTheme } from '@/shared/theme/theme';
-import { AppText, Icon, ListItem, ProgressBar, Surface } from '@/shared/ui';
+import { space, useTheme } from '@/shared/theme/theme';
+import {
+  AppText,
+  FitImage,
+  Icon,
+  ListItem,
+  ProgressBar,
+  Surface,
+} from '@/shared/ui';
 import { pct, prizeLabel, type RoomChallenge } from '../types';
 
 function timeLeft(iso: string, now: number) {
@@ -34,13 +41,8 @@ export function ChallengeCard({
   return (
     <Animated.View entering={FadeInDown.delay(index * 80)}>
       <Surface tint={theme.gold} style={{ gap: space.sm }}>
-        {image ? (
-          <Image
-            source={{ uri: image }}
-            style={{ width: '100%', height: 160, borderRadius: radius.md }}
-            resizeMode="cover"
-          />
-        ) : null}
+        {/* Imagen entera, con su proporción real (antes se recortaba a 160 px de alto). */}
+        {image ? <FitImage uri={image} maxHeight={320} /> : null}
         <View
           style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}
         >

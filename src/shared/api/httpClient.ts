@@ -94,8 +94,10 @@ export async function request<T = unknown>(
       : tenant === session.tenant
       ? session.token
       : null;
+  // Archivos (FormData): fetch arma el multipart con su boundary; no se fija Content-Type.
+  const multipart = options.body instanceof FormData;
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(multipart ? {} : { 'Content-Type': 'application/json' }),
     Accept: 'application/json',
     'x-tenant-id': tenant,
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -113,7 +115,11 @@ export async function request<T = unknown>(
       method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
       headers,
       body:
-        options.body === undefined ? undefined : JSON.stringify(options.body),
+        options.body === undefined
+          ? undefined
+          : multipart
+          ? (options.body as FormData)
+          : JSON.stringify(options.body),
       signal: controller.signal,
     });
   } catch {

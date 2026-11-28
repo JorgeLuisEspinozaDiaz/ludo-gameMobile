@@ -6,13 +6,18 @@ import {
   Dices,
   Flame,
   Forward,
+  Gift,
   Heart,
   History,
   type LucideIcon,
 } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
-import Animated, { FadeInRight, ZoomIn } from 'react-native-reanimated';
+import Animated, {
+  FadeInRight,
+  useAnimatedStyle,
+  ZoomIn,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DrawerParamList } from '@/app/navigation/types';
 import { useAccess, useSessionStore } from '@/auth';
@@ -30,8 +35,10 @@ import {
   ChallengeWinDialog,
   useRoomChallenges,
 } from '@/challenges';
+import { GiftOverlay, GiftSheet } from '@/gifts';
 import { RankingAlertBanner, useLiveRounds } from '@/ranking';
 import { watchUrlFor } from '@/shared/config/app.config';
+import { useKeyboardLift } from '@/shared/hooks/useKeyboardLift';
 import { metaOf } from '@/shared/lib/ludo';
 import { radius, space, useTheme } from '@/shared/theme/theme';
 import { AppText, Dot, Icon, IconButton, useToastOffset } from '@/shared/ui';
@@ -41,6 +48,7 @@ import { CommentBar } from '../components/CommentBar';
 import { HeartsLayer, useHearts } from '../components/HeartsLayer';
 import { LiveHeader } from '../components/LiveHeader';
 import { LiveStage } from '../components/LiveStage';
+import { useLikeCharge } from '../hooks/useLikeCharge';
 import { useLiveRoomStore } from '../store/liveRoomStore';
 
 /**
@@ -67,51 +75,23 @@ export function LiveRoomScreen() {
   const sendLikes = useLiveRoomStore(s => s.sendLikes);
   const [audienceOpen, setAudienceOpen] = useState(false);
   const [challengesOpen, setChallengesOpen] = useState(false);
+  const [giftsOpen, setGiftsOpen] = useState(false);
   const game = gameOf(tenant?.game);
   const bingoMachine = tenant?.bingoMachineEnabled !== false;
   const { rounds } = useLiveRounds(hasModule('rounds'));
   const challenge =
     useRoomChallenges(hasModule('challenges')).data?.active[0] ?? null;
 
-  // ── Me gusta: el total es de toda la sala; mis toques se ven al instante y se envían en lotes. ──
+  // ── Me gusta (estilo TikTok): el total es de toda la sala y NO sube con cada toque; los toques
+  // llenan la barra de carga de la cabecera y la racha xN, y se envían en lote. ──
   const { hearts, spawn, remove } = useHearts();
-  const serverLikes = live.likes ?? 0;
-  const unsent = useRef(0);
-  const inflight = useRef(0);
-  const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const prevServer = useRef(serverLikes);
-  const [mineLikes, setMineLikes] = useState(0);
-  const [combo, setCombo] = useState(0);
-  const comboTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    const others = serverLikes - prevServer.current - inflight.current;
-    prevServer.current = serverLikes;
-    inflight.current = 0;
-    setMineLikes(unsent.current);
-    if (others > 0) spawn(Math.min(others, 4));
-  }, [serverLikes, spawn]);
-
-  const tapLike = () => {
-    spawn(1);
-    unsent.current += 1;
-    setMineLikes(n => n + 1);
-    if (!flushTimer.current) {
-      flushTimer.current = setTimeout(() => {
-        flushTimer.current = null;
-        const count = unsent.current;
-        unsent.current = 0;
-        if (count > 0) {
-          inflight.current += count;
-          sendLikes(count);
-        }
-      }, 450);
-    }
-    setCombo(c => c + 1);
-    if (comboTimer.current) clearTimeout(comboTimer.current);
-    comboTimer.current = setTimeout(() => setCombo(0), 1200);
-  };
-  const likes = serverLikes + mineLikes;
+  const likes = live.likes ?? 0;
+  const {
+    tap: tapLike,
+    combo,
+    pending,
+    charge,
+  } = useLikeCharge({ serverLikes: likes, sendLikes, spawn });
 
   const share = () => {
     if (!tenantKey) return;
@@ -123,7 +103,25 @@ export function LiveRoomScreen() {
     }).catch(() => undefined);
   };
 
-  const showBoard = !guest && hasModule('rounds');
+  // ── Teclado: mientras el jugador escribe, la barra de comentario sube con el teclado y el
+  // tablero se oculta (así se ven el chat y el video, como en TikTok). ──
+  const [typing, setTyping] = useState(false);
+  const onTypingChange = useCallback((v: boolean) => setTyping(v), []);
+  const { lift } = useKeyboardLift(typing);
+  const restPad = insets.bottom + space.sm;
+  const layerStyle = useAnimatedStyle(() => ({
+    paddingBottom: Math.max(restPad, lift.value + space.xs),
+  }));
+
+  const showBoard = !guest && hasModule('rounds') && !typing;
+  // Lo que ocupa la parte de abajo (tablero + comentario): el video se acomoda encima. Mientras
+  // se escribe (tablero oculto, teclado subiendo) se mantiene el tamaño de antes para que no salte.
+  const [rootHeight, setRootHeight] = useState(0);
+  const [bottomTop, setBottomTop] = useState(0);
+  const measuredBottom = rootHeight && bottomTop ? rootHeight - bottomTop : 0;
+  const restBottom = useRef(0);
+  if (!typing) restBottom.current = measuredBottom;
+  const videoBottom = typing ? restBottom.current : measuredBottom;
   const bingoDraw = game === 'bingo' && bingoMachine && !!round?.draw;
   const latestWinner = rounds[0]?.winnerColor ?? null;
   const headerTop = insets.top + 6;
@@ -131,18 +129,22 @@ export function LiveRoomScreen() {
   useToastOffset(44);
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.night }]}>
-      {hasModule('live') ? <LiveStage controlsTop={headerTop + 48} /> : null}
+    <View
+      style={[styles.root, { backgroundColor: theme.night }]}
+      onLayout={e => setRootHeight(e.nativeEvent.layout.height)}
+    >
+      {hasModule('live') ? (
+        <LiveStage controlsTop={headerTop + 48} videoBottom={videoBottom} />
+      ) : null}
 
-      <View
-        style={[
-          styles.layer,
-          { paddingTop: headerTop, paddingBottom: insets.bottom + space.sm },
-        ]}
+      <Animated.View
+        style={[styles.layer, { paddingTop: headerTop }, layerStyle]}
         pointerEvents="box-none"
       >
         <LiveHeader
           likes={likes}
+          charge={charge}
+          charging={pending > 0}
           onOpenAudience={() => setAudienceOpen(true)}
         />
         {invitedBy ? (
@@ -200,75 +202,79 @@ export function LiveRoomScreen() {
           </View>
         </View>
 
-        {showBoard && round && !bingoDraw ? (
-          <ColorBoard
-            round={round}
-            me={me}
-            unit={game === 'bingo' ? 'número(s)' : 'color(es)'}
-          />
-        ) : null}
-        {showBoard && round && bingoDraw ? (
-          <BingoDraw round={round} me={me} />
-        ) : null}
-        {showBoard && !round ? (
-          <View style={styles.waiting}>
-            <AppText variant="bodyStrong" color="#fff" align="center">
-              {GAMES[game].emoji} El organizador abrirá la próxima ronda en
-              breve
-            </AppText>
-          </View>
-        ) : null}
+        <View
+          pointerEvents="box-none"
+          onLayout={e => setBottomTop(e.nativeEvent.layout.y)}
+        >
+          {showBoard && round && !bingoDraw ? (
+            <ColorBoard
+              round={round}
+              me={me}
+              unit={game === 'bingo' ? 'número(s)' : 'color(es)'}
+            />
+          ) : null}
+          {showBoard && round && bingoDraw ? (
+            <BingoDraw round={round} me={me} />
+          ) : null}
+          {showBoard && !round ? (
+            <View style={styles.waiting}>
+              <AppText variant="bodyStrong" color="#fff" align="center">
+                {GAMES[game].emoji} El organizador abrirá la próxima ronda en
+                breve
+              </AppText>
+            </View>
+          ) : null}
 
-        {guest ? (
-          <View style={styles.guestBar}>
-            <HeartButton likes={likes} combo={combo} onPress={tapLike} />
-            <IconButton icon={Forward} label="Compartir" onPress={share} />
-          </View>
-        ) : (
-        <CommentBar
-          actions={
-            <>
-              {hasModule('wallet') ? (
-                <IconButton
-                  icon={Backpack}
-                  label="Abrir mochila"
-                  background="rgba(255,61,110,0.3)"
-                  ring="rgba(255,61,110,0.6)"
-                  onPress={() => navigation.openDrawer()}
-                />
-              ) : null}
-              <View>
-                {combo > 1 ? (
-                  <Animated.View
-                    key={combo}
-                    entering={ZoomIn.springify()}
-                    style={styles.combo}
-                  >
-                    <AppText
-                      variant="subtitle"
-                      color="#f9a8d4"
-                      style={{ fontStyle: 'italic' }}
-                    >
-                      x{combo}
-                    </AppText>
-                  </Animated.View>
-                ) : null}
-                <IconButton
-                  icon={Heart}
-                  label={`Me gusta (${likes})`}
-                  color={likes > 0 ? '#fe2c55' : '#fff'}
-                  fill={likes > 0 ? '#fe2c55' : undefined}
-                  onPress={tapLike}
-                />
-              </View>
+          {guest ? (
+            <View style={styles.guestBar}>
+              <HeartButton
+                active={likes > 0 || combo > 0}
+                combo={combo}
+                onPress={tapLike}
+              />
               <IconButton icon={Forward} label="Compartir" onPress={share} />
-            </>
-          }
-        />
-        )}
-      </View>
+            </View>
+          ) : (
+            <CommentBar
+              onTypingChange={onTypingChange}
+              actions={
+                <>
+                  {hasModule('wallet') ? (
+                    <IconButton
+                      icon={Backpack}
+                      label="Abrir mochila"
+                      background="rgba(255,61,110,0.3)"
+                      ring="rgba(255,61,110,0.6)"
+                      onPress={() => navigation.openDrawer()}
+                    />
+                  ) : null}
+                  <IconButton
+                    icon={Gift}
+                    label="Regalos"
+                    color="#fde68a"
+                    background="rgba(245,183,10,0.22)"
+                    ring="rgba(245,183,10,0.55)"
+                    onPress={() => setGiftsOpen(true)}
+                  />
+                  <HeartButton
+                    active={likes > 0 || combo > 0}
+                    combo={combo}
+                    onPress={tapLike}
+                  />
+                  <IconButton
+                    icon={Forward}
+                    label="Compartir"
+                    onPress={share}
+                  />
+                </>
+              }
+            />
+          )}
+        </View>
+      </Animated.View>
 
       <HeartsLayer hearts={hearts} onDone={remove} />
+      <GiftOverlay bannersTop={headerTop + 175} />
       <RoundFinishedBanner me={me} top={headerTop + 50} />
       <RankingAlertBanner top={headerTop + 60} />
       <ChallengeWinDialog />
@@ -281,32 +287,46 @@ export function LiveRoomScreen() {
         onClose={() => setChallengesOpen(false)}
       />
       <PlaySheet visible={playOpen} onClose={() => setPlayOpen(false)} />
+      {!guest ? (
+        <GiftSheet
+          visible={giftsOpen}
+          onClose={() => setGiftsOpen(false)}
+          live={live.isLive}
+        />
+      ) : null}
     </View>
   );
 }
 
-/** Corazón con racha (x3…) para el invitado, igual que el de la barra del jugador. */
+/**
+ * Corazón con racha estilo TikTok (jugador e invitado): desde el primer toque aparece x1, x2…
+ * encima, con un "pop" en cada toque; la racha crece un poco mientras más rápido se toca.
+ */
 function HeartButton({
-  likes,
+  active,
   combo,
   onPress,
 }: {
-  likes: number;
+  /** Rojo cuando la sala ya tiene corazones o se está tocando. */
+  active: boolean;
   combo: number;
   onPress: () => void;
 }) {
   return (
     <View>
-      {combo > 1 ? (
+      {combo > 0 ? (
         <Animated.View
           key={combo}
-          entering={ZoomIn.springify()}
+          entering={ZoomIn.springify().damping(9).stiffness(260)}
           style={styles.combo}
+          pointerEvents="none"
         >
           <AppText
-            variant="subtitle"
-            color="#f9a8d4"
-            style={{ fontStyle: 'italic' }}
+            color="#fff"
+            style={[
+              styles.comboText,
+              { fontSize: 18 + Math.min(combo, 30) * 0.3 },
+            ]}
           >
             x{combo}
           </AppText>
@@ -314,9 +334,9 @@ function HeartButton({
       ) : null}
       <IconButton
         icon={Heart}
-        label={`Me gusta (${likes})`}
-        color={likes > 0 ? '#fe2c55' : '#fff'}
-        fill={likes > 0 ? '#fe2c55' : undefined}
+        label="Me gusta"
+        color={active ? '#fe2c55' : '#fff'}
+        fill={active ? '#fe2c55' : undefined}
         onPress={onPress}
       />
     </View>
@@ -435,5 +455,17 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.6)',
     padding: space.md,
   },
-  combo: { position: 'absolute', top: -30, alignSelf: 'center' },
+  combo: {
+    position: 'absolute',
+    top: -34,
+    alignSelf: 'center',
+    minWidth: 60,
+    alignItems: 'center',
+  },
+  comboText: {
+    fontWeight: '900',
+    fontStyle: 'italic',
+    textShadowColor: '#fe2c55',
+    textShadowRadius: 6,
+  },
 });

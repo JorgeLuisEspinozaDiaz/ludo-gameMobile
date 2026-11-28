@@ -1,7 +1,15 @@
 import Clipboard from '@react-native-clipboard/clipboard';
 import { VideoView } from '@livekit/react-native';
-import { Copy, Settings2, Volume2, VolumeX } from 'lucide-react-native';
-import { useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  Settings2,
+  Volume2,
+  VolumeX,
+  Wallet,
+} from 'lucide-react-native';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -13,18 +21,32 @@ import { AppText, Icon, toast } from '@/shared/ui';
 import { QUALITY_OPTIONS, useLiveVideo } from '../hooks/useLiveVideo';
 import { useLiveRoomStore } from '../store/liveRoomStore';
 
+/** Por debajo de este alto el espacio libre no sirve y el video vuelve a pantalla completa. */
+const MIN_VIDEO_AREA = 140;
+
 /**
- * Fondo del en vivo a pantalla completa: pantalla compartida del organizador como video
- * principal y su cámara en recuadro (tocar para intercambiar). Sin transmisión: la imagen de
- * "en vivo apagado / por iniciar" de la sala con cuenta regresiva, como la web.
+ * Fondo del en vivo: pantalla compartida del organizador como video principal y su cámara en
+ * recuadro (tocar para intercambiar). El video se ajusta al espacio LIBRE entre los controles de
+ * arriba (sonido, pago) y lo que hay abajo (`videoBottom`: tablero + comentario), así se ve
+ * entero sin quedar tapado. Sin transmisión: la imagen de "en vivo apagado / por iniciar" de la
+ * sala con cuenta regresiva, como la web.
  */
-export function LiveStage({ controlsTop }: { controlsTop: number }) {
+export function LiveStage({
+  controlsTop,
+  videoBottom = 0,
+}: {
+  controlsTop: number;
+  /** Alto ocupado abajo (desde el borde inferior de la pantalla) que el video no debe pisar. */
+  videoBottom?: number;
+}) {
   const theme = useTheme();
   const live = useLiveRoomStore(s => s.live);
   const tenant = useSessionStore(s => s.tenant);
   const tenantKey = useSessionStore(s => s.tenantKey);
   const [cameraMain, setCameraMain] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
+  const [controlsHeight, setControlsHeight] = useState(0);
+  const [stageHeight, setStageHeight] = useState(0);
   const { screen, camera, status, muted, setMuted, quality, setQuality } =
     useLiveVideo(live.isLive, cameraMain);
   const now = useNow(live.scheduledAt && !live.isLive ? 1000 : null);
@@ -71,21 +93,41 @@ export function LiveStage({ controlsTop }: { controlsTop: number }) {
     ? null
     : 'Conectando con la transmisión…';
 
-  const copyYape = () => {
-    if (!tenant?.yapeNumber) return;
-    Clipboard.setString(tenant.yapeNumber.replace(/\s/g, ''));
-    toast.success('Número copiado');
-  };
+  const mediaControls = live.isLive && status !== 'unsupported';
+  // Espacio libre para el video principal (si es muy chico, pantalla completa).
+  const videoTop = controlsTop + controlsHeight + 8;
+  const fits =
+    stageHeight > 0 && stageHeight - videoTop - videoBottom >= MIN_VIDEO_AREA;
+  const videoArea = fits
+    ? { top: videoTop, bottom: videoBottom }
+    : { top: 0, bottom: 0 };
+  // El recuadro de la cámara va debajo de los controles (sonido/calidad y tarjeta de pago).
+  const tileTop =
+    controlsTop +
+    (mediaControls ? 44 : 0) +
+    (tenant?.yapeNumber ? (tenant.yapeName ? 74 : 60) : 0) +
+    6;
 
   return (
-    <View style={StyleSheet.absoluteFill}>
+    <View
+      style={StyleSheet.absoluteFill}
+      onLayout={e => setStageHeight(e.nativeEvent.layout.height)}
+    >
       {showVideo && main ? (
-        <VideoView
-          videoTrack={main}
-          style={StyleSheet.absoluteFill}
-          objectFit={main === screen ? 'contain' : 'cover'}
-          zOrder={0}
-        />
+        <>
+          <LinearGradient
+            colors={['#0b1024', '#05070f']}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={[styles.videoArea, videoArea]}>
+            <VideoView
+              videoTrack={main}
+              style={StyleSheet.absoluteFill}
+              objectFit={main === screen ? 'contain' : 'cover'}
+              zOrder={0}
+            />
+          </View>
+        </>
       ) : image ? (
         <Image
           source={{ uri: image }}
@@ -123,7 +165,7 @@ export function LiveStage({ controlsTop }: { controlsTop: number }) {
       {showVideo && tile ? (
         <Pressable
           onPress={() => setCameraMain(v => !v)}
-          style={[styles.tile, { top: controlsTop + 40 }]}
+          style={[styles.tile, { top: tileTop }]}
           accessibilityLabel="Intercambiar video principal"
         >
           <VideoView
@@ -138,86 +180,157 @@ export function LiveStage({ controlsTop }: { controlsTop: number }) {
       <View
         style={[styles.controls, { top: controlsTop }]}
         pointerEvents="box-none"
+        onLayout={e => setControlsHeight(e.nativeEvent.layout.height)}
       >
-        {live.isLive && status !== 'unsupported' ? (
-          <>
+        {mediaControls ? (
+          <View style={styles.mediaBar}>
             <Pressable
               onPress={() => setMuted(!muted)}
-              style={styles.chip}
+              style={[styles.mediaBtn, muted && styles.soundOff]}
+              accessibilityRole="button"
               accessibilityLabel={muted ? 'Activar sonido' : 'Silenciar'}
             >
-              <Icon icon={muted ? VolumeX : Volume2} size={14} color="#fff" />
-              <AppText variant="label" color="#fff">
-                {muted ? 'Sin sonido' : 'Sonido'}
-              </AppText>
+              <Icon
+                icon={muted ? VolumeX : Volume2}
+                size={16}
+                color={muted ? theme.night : '#4ade80'}
+              />
+              {muted ? (
+                <AppText variant="label" color={theme.night}>
+                  Activar sonido
+                </AppText>
+              ) : null}
             </Pressable>
-            <Pressable
-              onPress={() => setQualityOpen(v => !v)}
-              style={styles.chip}
-              accessibilityLabel="Calidad del video"
-            >
-              <Icon icon={Settings2} size={13} color="#fff" />
-              <AppText variant="label" color="#fff">
-                {QUALITY_OPTIONS.find(q => q.key === quality)?.label}
-              </AppText>
-            </Pressable>
-          </>
+            <View style={styles.divider} />
+            <View>
+              <Pressable
+                onPress={() => setQualityOpen(v => !v)}
+                style={styles.mediaBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Calidad del video"
+              >
+                <Icon icon={Settings2} size={14} color="#fff" />
+                <AppText variant="label" color="#fff">
+                  {QUALITY_OPTIONS.find(q => q.key === quality)?.label}
+                </AppText>
+                <Icon
+                  icon={ChevronDown}
+                  size={12}
+                  color="rgba(255,255,255,0.7)"
+                />
+              </Pressable>
+              {qualityOpen ? (
+                <Animated.View
+                  entering={FadeIn.duration(120)}
+                  style={[
+                    styles.menu,
+                    { borderColor: theme.line, backgroundColor: theme.surface },
+                  ]}
+                >
+                  {QUALITY_OPTIONS.map(q => (
+                    <Pressable
+                      key={q.key}
+                      onPress={() => {
+                        setQuality(q.key);
+                        setQualityOpen(false);
+                      }}
+                      style={styles.menuItem}
+                    >
+                      <AppText
+                        variant="bodyStrong"
+                        color={q.key === quality ? theme.goldLight : '#fff'}
+                      >
+                        {q.label}
+                      </AppText>
+                    </Pressable>
+                  ))}
+                </Animated.View>
+              ) : null}
+            </View>
+          </View>
         ) : null}
         {tenant?.yapeNumber ? (
-          <Pressable
-            onPress={copyYape}
-            style={[styles.chip, styles.yape]}
-            accessibilityLabel={`Yape o Plin ${tenant.yapeNumber}. Toca para copiar`}
-          >
-            <AppText
-              variant="label"
-              color="#fff"
-              numberOfLines={1}
-              style={{ fontFamily: 'monospace' }}
-            >
-              {tenant.yapeNumber}
-              {tenant.yapeName ? ` · ${tenant.yapeName}` : ''}
-            </AppText>
-            <Icon icon={Copy} size={12} color="rgba(255,255,255,0.8)" />
-          </Pressable>
+          <PayCard number={tenant.yapeNumber} name={tenant.yapeName} />
         ) : null}
       </View>
-      {qualityOpen ? (
-        <Animated.View
-          entering={FadeIn.duration(120)}
-          style={[
-            styles.menu,
-            {
-              top: controlsTop + 34,
-              borderColor: theme.line,
-              backgroundColor: theme.surface,
-            },
-          ]}
-        >
-          {QUALITY_OPTIONS.map(q => (
-            <Pressable
-              key={q.key}
-              onPress={() => {
-                setQuality(q.key);
-                setQualityOpen(false);
-              }}
-              style={styles.menuItem}
-            >
-              <AppText
-                variant="bodyStrong"
-                color={q.key === quality ? theme.goldLight : '#fff'}
-              >
-                {q.label}
-              </AppText>
-            </Pressable>
-          ))}
-        </Animated.View>
-      ) : null}
     </View>
   );
 }
 
+/** Tarjeta de pago (Yape / Plin) de la sala: tocarla copia el número. */
+function PayCard({ number, name }: { number: string; name?: string | null }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1800);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const copy = () => {
+    Clipboard.setString(number.replace(/\s/g, ''));
+    setCopied(true);
+    toast.success('Número copiado');
+  };
+  return (
+    <Pressable
+      onPress={copy}
+      style={({ pressed }) => [styles.pay, pressed && { opacity: 0.85 }]}
+      accessibilityRole="button"
+      accessibilityLabel={`Yape o Plin ${number}${
+        name ? ` a nombre de ${name}` : ''
+      }. Toca para copiar`}
+    >
+      <LinearGradient
+        colors={['rgba(132,45,152,0.96)', 'rgba(76,20,96,0.96)']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.payInner}
+      >
+        <View style={styles.payIcon}>
+          <Icon icon={Wallet} size={16} color="#7b2a8f" />
+        </View>
+        <View style={styles.payTexts}>
+          <AppText
+            variant="micro"
+            color="rgba(255,255,255,0.75)"
+            style={styles.payLabel}
+          >
+            PAGA CON YAPE · PLIN
+          </AppText>
+          <AppText
+            color="#fff"
+            tabular
+            numberOfLines={1}
+            style={styles.payNumber}
+          >
+            {number}
+          </AppText>
+          {name ? (
+            <AppText
+              variant="micro"
+              color="rgba(255,255,255,0.8)"
+              numberOfLines={1}
+            >
+              a nombre de {name}
+            </AppText>
+          ) : null}
+        </View>
+        <View style={[styles.copyBtn, copied && styles.copied]}>
+          <Icon
+            icon={copied ? Check : Copy}
+            size={14}
+            color={copied ? '#fff' : '#7b2a8f'}
+          />
+          <AppText variant="micro" color={copied ? '#fff' : '#7b2a8f'}>
+            {copied ? 'Copiado' : 'Copiar'}
+          </AppText>
+        </View>
+      </LinearGradient>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  videoArea: { position: 'absolute', left: 0, right: 0 },
   captionWrap: {
     position: 'absolute',
     left: 0,
@@ -247,29 +360,83 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: space.sm + 2,
     right: 64,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
+    alignItems: 'flex-start',
+    gap: 8,
   },
-  chip: {
+  // Sonido + calidad en una sola cápsula; va encima de la tarjeta de pago (menú de calidad).
+  mediaBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    padding: 3,
     borderRadius: radius.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: 'rgba(0,0,0,0.55)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
+    borderColor: 'rgba(255,255,255,0.18)',
+    zIndex: 2,
   },
-  yape: { backgroundColor: 'rgba(116,34,132,0.92)', maxWidth: 200 },
+  mediaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    height: 30,
+    minWidth: 30,
+    paddingHorizontal: 9,
+    borderRadius: radius.pill,
+  },
+  soundOff: { backgroundColor: '#fff' },
+  divider: {
+    width: 1,
+    height: 16,
+    marginHorizontal: 2,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  pay: {
+    maxWidth: 270,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  payInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: 7,
+    paddingLeft: 8,
+    paddingRight: 7,
+  },
+  payIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  payTexts: { flexShrink: 1 },
+  payLabel: { letterSpacing: 0.8 },
+  payNumber: { fontSize: 17, fontWeight: '900', letterSpacing: 0.6 },
+  copyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginLeft: space.xs,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: '#fff',
+  },
+  copied: { backgroundColor: '#16a34a' },
   menu: {
     position: 'absolute',
-    left: 90,
+    top: 36,
+    left: 0,
+    minWidth: 110,
     borderRadius: radius.md,
     borderWidth: 1,
     overflow: 'hidden',
-    zIndex: 50,
+    elevation: 6,
   },
   menuItem: { paddingHorizontal: space.lg, paddingVertical: 9 },
 });

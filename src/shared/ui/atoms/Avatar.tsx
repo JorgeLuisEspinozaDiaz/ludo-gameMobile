@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Image, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { AppText } from './AppText';
@@ -9,7 +10,7 @@ function hue(name: string) {
   return h;
 }
 
-/** Átomo de avatar: foto (si hay) o inicial sobre degradado. */
+/** Átomo de avatar: foto (si hay y carga) o inicial sobre degradado. */
 export function Avatar({
   name,
   size = 32,
@@ -23,11 +24,22 @@ export function Avatar({
 }) {
   const h = hue(name);
   const border = ring ? { borderWidth: 2, borderColor: ring } : null;
-  if (uri) {
+  // Foto que no cargó (borrada, sin red): se recuerda por URI y se vuelve a la inicial.
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  if (uri && uri !== failedUri) {
     return (
       <Image
         source={{ uri }}
-        style={[{ width: size, height: size, borderRadius: size / 2 }, border]}
+        onError={() => setFailedUri(uri)}
+        style={[
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            backgroundColor: `hsl(${h}, 45%, 30%)`,
+          },
+          border,
+        ]}
       />
     );
   }

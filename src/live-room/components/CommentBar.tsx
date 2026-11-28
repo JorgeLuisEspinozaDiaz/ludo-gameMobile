@@ -1,5 +1,5 @@
 import { Keyboard as KeyboardIcon, Send, Smile } from 'lucide-react-native';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Keyboard,
   Pressable,
@@ -60,8 +60,16 @@ const EMOJIS = [
 /**
  * Barra de comentario estilo TikTok: al escribir se agranda con emojis y botón de enviar;
  * mientras no se escribe muestra las acciones (`actions`: mochila, me gusta, compartir).
+ * `onTypingChange` avisa si el jugador está escribiendo (teclado o emojis abiertos): la sala
+ * sube la barra sobre el teclado y oculta el tablero mientras tanto.
  */
-export function CommentBar({ actions }: { actions: ReactNode }) {
+export function CommentBar({
+  actions,
+  onTypingChange,
+}: {
+  actions: ReactNode;
+  onTypingChange?: (typing: boolean) => void;
+}) {
   const theme = useTheme();
   const sendChat = useLiveRoomStore(s => s.sendChat);
   const myMutedUntil = useLiveRoomStore(s => s.myMutedUntil);
@@ -72,6 +80,20 @@ export function CommentBar({ actions }: { actions: ReactNode }) {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const input = useRef<TextInputInstance>(null);
   const composing = focused || emojiOpen || text.length > 0;
+  const typing = focused || emojiOpen;
+
+  useEffect(() => {
+    onTypingChange?.(typing);
+  }, [typing, onTypingChange]);
+
+  // Android: el botón "atrás" cierra el teclado pero deja el campo enfocado; se suelta aquí
+  // para que vuelva el tablero (al pasar a emojis el panel sigue abierto: `emojiOpen`).
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidHide', () =>
+      input.current?.blur(),
+    );
+    return () => sub.remove();
+  }, []);
 
   const submit = async () => {
     const value = text.trim();
