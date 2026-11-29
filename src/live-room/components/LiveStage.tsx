@@ -18,7 +18,7 @@ import { absoluteUrl } from '@/shared/config/app.config';
 import { useNow } from '@/shared/hooks/useNow';
 import { radius, space, useTheme } from '@/shared/theme/theme';
 import { AppText, Icon, toast } from '@/shared/ui';
-import { QUALITY_OPTIONS, useLiveVideo } from '../hooks/useLiveVideo';
+import { useLiveVideo } from '../hooks/useLiveVideo';
 import { useLiveRoomStore } from '../store/liveRoomStore';
 
 /** Por debajo de este alto el espacio libre no sirve y el video vuelve a pantalla completa. */
@@ -47,8 +47,24 @@ export function LiveStage({
   const [qualityOpen, setQualityOpen] = useState(false);
   const [controlsHeight, setControlsHeight] = useState(0);
   const [stageHeight, setStageHeight] = useState(0);
-  const { screen, camera, status, muted, setMuted, quality, setQuality } =
-    useLiveVideo(live.isLive, cameraMain);
+  const maxQuality = tenant?.liveMaxQuality ?? 'high';
+  const {
+    screen,
+    camera,
+    status,
+    muted,
+    setMuted,
+    quality,
+    setQuality,
+    qualityOptions,
+  } = useLiveVideo(live.isLive, cameraMain, maxQuality);
+  // Botón: "Auto" o la resolución elegida ("540p"); el menú muestra el detalle.
+  const selectedQuality =
+    qualityOptions.find(q => q.key === quality) ?? qualityOptions[0];
+  const qualityPill =
+    selectedQuality.key === 'auto'
+      ? 'Auto'
+      : selectedQuality.label.split(' · ')[1] ?? selectedQuality.label;
   const now = useNow(live.scheduledAt && !live.isLive ? 1000 : null);
 
   const main = cameraMain ? camera ?? screen : screen ?? camera;
@@ -211,7 +227,7 @@ export function LiveStage({
               >
                 <Icon icon={Settings2} size={14} color="#fff" />
                 <AppText variant="label" color="#fff">
-                  {QUALITY_OPTIONS.find(q => q.key === quality)?.label}
+                  {qualityPill}
                 </AppText>
                 <Icon
                   icon={ChevronDown}
@@ -227,7 +243,7 @@ export function LiveStage({
                     { borderColor: theme.line, backgroundColor: theme.surface },
                   ]}
                 >
-                  {QUALITY_OPTIONS.map(q => (
+                  {qualityOptions.map(q => (
                     <Pressable
                       key={q.key}
                       onPress={() => {

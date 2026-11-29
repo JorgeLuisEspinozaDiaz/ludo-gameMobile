@@ -20,14 +20,63 @@ export type VideoStatus =
   | 'connecting'
   | 'reconnecting'
   | 'playing';
-export type VideoQualityPref = 'auto' | 'low' | 'medium' | 'high';
+/** Capas simulcast del emisor (pantalla del juego: ~720p / ~540p / ~360p). */
+export type VideoLayer = 'low' | 'medium' | 'high';
+export type VideoQualityPref = 'auto' | VideoLayer;
+export interface QualityOption {
+  key: VideoQualityPref;
+  label: string;
+}
 
-export const QUALITY_OPTIONS: { key: VideoQualityPref; label: string }[] = [
-  { key: 'auto', label: 'Auto' },
-  { key: 'low', label: '360p' },
-  { key: 'medium', label: '720p' },
-  { key: 'high', label: '1080p' },
-];
+const LEVEL: Record<VideoLayer, VideoQuality> = {
+  low: VideoQuality.LOW,
+  medium: VideoQuality.MEDIUM,
+  high: VideoQuality.HIGH,
+};
+const LAYER_OF: Record<number, VideoLayer> = {
+  [VideoQuality.LOW]: 'low',
+  [VideoQuality.MEDIUM]: 'medium',
+  [VideoQuality.HIGH]: 'high',
+};
+const LAYER_ORDER: VideoLayer[] = ['high', 'medium', 'low'];
+const RANK: Record<VideoLayer, number> = { low: 0, medium: 1, high: 2 };
+const LAYER_NAME: Record<VideoLayer, string> = {
+  high: 'Alta',
+  medium: 'Media',
+  low: 'Baja',
+};
+
+type Layers = Partial<Record<VideoLayer, number>>;
+
+/** Capas que publica el emisor con su "p" real (lado corto: ventana vertical 720×1280 = 720p). */
+function publicationLayers(pub: RemoteTrackPublication): Layers {
+  const out: Layers = {};
+  for (const l of pub.trackInfo?.layers ?? []) {
+    const layer = LAYER_OF[l.quality as number];
+    const p = Math.min(l.width, l.height);
+    if (layer && p > 0) out[layer] = Math.round(p / 10) * 10;
+  }
+  return out;
+}
+
+/**
+ * Opciones del menú: Auto (= capa media) y las capas que de verdad manda el emisor, hasta el tope
+ * de la sala que fija la consola.
+ */
+export function qualityOptions(layers: Layers, max: VideoLayer): QualityOption[] {
+  const known = LAYER_ORDER.filter(l => layers[l]);
+  const allowed = (known.length ? known : LAYER_ORDER).filter(
+    l => RANK[l] <= RANK[max],
+  );
+  const autoP = layers[RANK.medium <= RANK[max] ? 'medium' : 'low'];
+  return [
+    { key: 'auto', label: autoP ? `Auto · ${autoP}p` : 'Auto' },
+    ...allowed.map(l => ({
+      key: l,
+      label: layers[l] ? `${LAYER_NAME[l]} · ${layers[l]}p` : LAYER_NAME[l],
+    })),
+  ];
+}
 
 const RETRY_MS = 3000;
 /** Los moderadores entran como `speaker-…`: su cámara no reemplaza la del organizador. */
@@ -38,7 +87,11 @@ const isModerator = (p: RemoteParticipant) => p.identity.startsWith('speaker-');
  * entra a la sala de video del organizador SOLO para recibir, y avisa `live:join` / `live:leave`
  * por Socket.io para el contador 👁.
  */
-export function useLiveVideo(isLive: boolean, cameraMain: boolean) {
+export function useLiveVideo(
+  isLive: boolean,
+  cameraMain: boolean,
+  maxQuality: VideoLayer = 'high',
+) {
   const socket = useRealtimeStore(s => s.socket);
   const [screen, setScreen] = useState<VideoTrack | null>(null);
   const [camera, setCamera] = useState<VideoTrack | null>(null);
@@ -47,11 +100,14 @@ export function useLiveVideo(isLive: boolean, cameraMain: boolean) {
   >('connecting');
   const [muted, setMutedState] = useState(false);
   const [quality, setQualityState] = useState<VideoQualityPref>('auto');
+  /** Capas (con su "p" real) del video que se ve en grande. */
+  const [layers, setLayers] = useState<Layers>({});
   const videos = useRef(new Map<RemoteTrackPublication, 'screen' | 'camera'>());
   const audios = useRef(new Set<RemoteTrackPublication>());
   const prefs = useRef({
     muted: false,
     quality: 'auto' as VideoQualityPref,
+    max: maxQuality,
     cameraMain,
     background: AppState.currentState !== 'active',
   });
@@ -59,25 +115,28 @@ export function useLiveVideo(isLive: boolean, cameraMain: boolean) {
   /** Capa de cada video (principal / recuadro), audio silenciado y pausa en segundo plano. */
   const apply = useCallback(() => {
     const p = prefs.current;
+    // Auto = capa media (nítida en el celular y liviana para el servidor); nunca más que el tope.
+    const want = p.quality === 'auto' ? VideoQuality.MEDIUM : LEVEL[p.quality];
+    const q = Math.min(want, LEVEL[p.max]) as VideoQuality;
+    let mainLayers: Layers | null = null;
     for (const [pub, source] of videos.current) {
+      const main = (source === 'camera') === p.cameraMain;
+      if (main && !mainLayers) mainLayers = publicationLayers(pub);
       try {
         if (p.background) {
           pub.setEnabled(false);
           continue;
         }
         pub.setEnabled(true);
-        const main = (source === 'camera') === p.cameraMain;
-        const q =
-          p.quality === 'low'
-            ? VideoQuality.LOW
-            : p.quality === 'medium'
-            ? VideoQuality.MEDIUM
-            : VideoQuality.HIGH;
         pub.setVideoQuality(main ? q : VideoQuality.LOW);
       } catch {
         /* pista ya desuscrita */
       }
     }
+    const next = mainLayers ?? {};
+    setLayers(prev =>
+      JSON.stringify(prev) === JSON.stringify(next) ? prev : next,
+    );
     for (const pub of audios.current) {
       try {
         pub.setEnabled(!p.muted);
@@ -108,6 +167,12 @@ export function useLiveVideo(isLive: boolean, cameraMain: boolean) {
     prefs.current.cameraMain = cameraMain;
     apply();
   }, [cameraMain, apply]);
+
+  // La consola cambió el tope de la sala: se aplica al instante.
+  useEffect(() => {
+    prefs.current.max = maxQuality;
+    apply();
+  }, [maxQuality, apply]);
 
   // En segundo plano se deja de recibir video (el audio sigue).
   useEffect(() => {
@@ -251,5 +316,6 @@ export function useLiveVideo(isLive: boolean, cameraMain: boolean) {
     setMuted,
     quality,
     setQuality,
+    qualityOptions: qualityOptions(layers, maxQuality),
   };
 }

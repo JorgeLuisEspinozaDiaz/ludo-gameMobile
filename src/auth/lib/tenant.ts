@@ -20,6 +20,8 @@ export interface TenantPublicInfo {
   bingoWinCount?: number;
   /** Módulo Regalos activo (lo activa la consola por sala): botón de regalos, recarga y animaciones. */
   giftsEnabled?: boolean;
+  /** Calidad máxima del en vivo para los espectadores (consola). Sin valor = sin tope. */
+  liveMaxQuality?: 'low' | 'medium' | 'high';
 }
 
 /** Nombre de marca (fallback: LudoLive). */
