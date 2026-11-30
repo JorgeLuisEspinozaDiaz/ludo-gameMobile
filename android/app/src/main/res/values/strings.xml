@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">LudoLive</string>
+    <!-- Nombre del lector en Ajustes → Acceso a notificaciones. -->
+    <string name="yape_listener_label">LudoLive · confirmar recargas con Yape</string>
 </resources>

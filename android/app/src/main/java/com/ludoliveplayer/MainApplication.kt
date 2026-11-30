@@ -10,6 +10,7 @@ import com.livekit.reactnative.LiveKitReactNative
 import com.livekit.reactnative.audio.AudioType
 import com.ludoliveplayer.giftvideo.GiftVideoPackage
 import com.ludoliveplayer.nativeapp.LudoNativePackage
+import com.ludoliveplayer.yape.YapePackage
 import com.ludoliveplayer.push.LiveNotifications
 
 class MainApplication : Application(), ReactApplication {
@@ -22,6 +23,7 @@ class MainApplication : Application(), ReactApplication {
         PackageList(this).packages.apply {
           add(LudoNativePackage())
           add(GiftVideoPackage())
+          add(YapePackage())
         },
     )
   }

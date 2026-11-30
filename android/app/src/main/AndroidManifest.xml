@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Vibración corta al comprar casillas y al ganar una ronda (sin este permiso Android cierra la app). -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Auto-confirmación con Yape (solo dueños): aviso fijo que mantiene vivo el lector. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Solo se reproduce el en vivo: WebRTC no necesita cámara ni micrófono. -->
     <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
@@ -38,6 +41,25 @@
         <intent-filter>
           <action android:name="com.google.firebase.MESSAGING_EVENT" />
         </intent-filter>
+      </service>
+      <!-- Auto-confirmación de recargas (solo cuentas dueñas): lee los avisos de pago de la app de
+           Yape. El permiso lo da el dueño en Ajustes → Acceso a notificaciones (yape/YapeModule). -->
+      <service
+        android:name=".yape.YapeNotificationListener"
+        android:label="@string/yape_listener_label"
+        android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+        android:exported="true">
+        <intent-filter>
+          <action android:name="android.service.notification.NotificationListenerService" />
+        </intent-filter>
+      </service>
+      <service
+        android:name=".yape.YapeKeepAliveService"
+        android:exported="false"
+        android:foregroundServiceType="specialUse">
+        <property
+          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+          android:value="Lee los avisos de pago de Yape del dueño para confirmar recargas de monedas al instante" />
       </service>
       <activity
         android:name=".MainActivity"

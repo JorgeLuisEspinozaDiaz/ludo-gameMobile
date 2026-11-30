@@ -28,6 +28,7 @@ import {
   type OwnerTarget,
 } from '../lib/ownerApi';
 import { useOwnerStore } from '../store/ownerStore';
+import { YapeAutoCard } from '../components/YapeAutoCard';
 
 type Tab = 'recharges' | 'payouts' | 'coins';
 
@@ -109,6 +110,11 @@ function RechargesTab({ token }: { token: string }) {
   const { data, load } = useList<{ pending: OwnerRecharge[]; recent: OwnerRecharge[] }>('/owner/recharges', token);
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<OwnerRecharge | null>(null);
+  // Yape aprobó una recarga solo: se recarga la lista y los contadores.
+  const onMatched = useCallback(() => {
+    load();
+    after();
+  }, [load]);
   const [note, setNote] = useState('');
 
   const approve = async (r: OwnerRecharge) => {
@@ -146,6 +152,7 @@ function RechargesTab({ token }: { token: string }) {
   if (!data) return <Loading />;
   return (
     <View style={styles.section}>
+      <YapeAutoCard token={token} onMatched={onMatched} />
       {data.pending.length === 0 ? (
         <EmptyState icon={Check} title="Nada por confirmar" message="Cuando un jugador pida una recarga, aparecerá aquí." />
       ) : (

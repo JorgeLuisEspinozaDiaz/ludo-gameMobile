@@ -28,6 +28,9 @@ export const onOwnerUnauthorized = (fn: () => void) => {
 /** Último origen que respondió (se prueba primero). */
 let workingOrigin: string | null = null;
 
+/** Servidores a los que se puede hablar (el lector de Yape nativo los usa en el mismo orden). */
+export const ownerOrigins = () => candidateOrigins();
+
 function candidateOrigins(): string[] {
   const s = useSessionStore.getState();
   const rooms = [s.tenantKey, ...s.mySalas, ...APP_CONFIG.directoryFallbackTenants].filter(
@@ -170,4 +173,17 @@ export interface OwnerTarget {
   username: string;
   coins: number;
   isOwner: boolean;
+}
+
+/** Pago de Yape detectado por el celular de un dueño (auto-confirmación de recargas). */
+export interface OwnerYapePayment {
+  id: string;
+  amountCents: number;
+  securityCode: string;
+  payerName: string | null;
+  postedAt: string;
+  reportedBy: string;
+  /** MATCHED = aprobó una recarga · UNMATCHED = aún sin recarga · AMBIGUOUS = revisar a mano */
+  status: 'MATCHED' | 'UNMATCHED' | 'AMBIGUOUS';
+  recharge: { id: string; displayName: string; coins: number; tenantName: string } | null;
 }
